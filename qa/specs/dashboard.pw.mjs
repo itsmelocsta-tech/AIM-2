@@ -18,6 +18,7 @@ test.beforeEach(async ({ page }) => {
 test('actual logo and API-backed graph render within the viewport', async ({ page }, testInfo) => {
   const logo = page.getByRole('img', { name: 'AIM orbital arrow logo' });
   await expect(logo).toBeVisible();
+  await expect(page.locator('.crystal-hero canvas[data-royal-fractal]')).toBeVisible();
   await expect.poll(() => logo.evaluate(img => img.complete && img.naturalWidth === 1254), { timeout: 15000 }).toBe(true);
   await expect(page.getByTestId('energy-check')).toBeVisible();
   await expect(page.getByRole('img', { name: /Reflection versus wavelength/ })).toBeVisible();
@@ -82,13 +83,26 @@ test('server rejects invalid settings while private AIM routes stay authenticate
   expect(privateRoute.status()).toBe(401);
 });
 
-test('My day renders supplied saved state, updates counts and preserves planner navigation', async ({ page }) => {
+test('My day renders supplied saved state, updates counts and preserves planner navigation', async ({ page }, testInfo) => {
   test.skip(Boolean(process.env.AIM_PREVIEW_URL), 'Component fixture is local only; no deployed account PASS is claimed.');
   await page.goto('/qa/dashboard-harness/');
   const summary = page.getByLabel('Your saved day');
+  const fractal = page.getByRole('region', { name: 'Evolving Fractal' });
+  const art = fractal.locator('canvas');
+  const visual = fractal.getByRole('button', { name: 'Show fractal' });
+  const before = await art.evaluate(canvas => canvas.toDataURL());
   await expect(summary).toContainText('1 / 2 complete');
   await page.getByRole('button', { name: 'Complete fixture task' }).click();
   await expect(summary).toContainText('2 / 2 complete');
+  await expect.poll(() => art.evaluate(canvas => canvas.toDataURL())).not.toBe(before);
+  await visual.click();
+  await expect(art).toHaveCount(0);
+  await expect(visual).toHaveAttribute('aria-pressed', 'false');
+  await visual.click();
+  await expect(art).toBeVisible();
+  await fractal.getByText('A moment for balance', { exact: true }).click();
+  await expect(fractal.getByRole('link', { name: 'Read about Ma’at at the British Museum' })).toBeVisible();
+  await testInfo.attach('lotus-fractal-and-balance', { body: await fractal.screenshot(), contentType: 'image/png' });
   await summary.getByRole('button', { name: 'Open today’s plan' }).click();
   await expect(page.getByLabel('Navigation destination')).toHaveText('planner');
   await page.getByRole('button', { name: 'Crystal Lab', exact: true }).click();

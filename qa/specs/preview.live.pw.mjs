@@ -31,10 +31,24 @@ async function requireAim(page) {
   return response;
 }
 
-test('exact-head deployed AIM renders its public phone entry and account controls', async ({ page }, testInfo) => {
+test('deployed AIM shows its royal fractal welcome and accessible sign-in at phone and desktop sizes', async ({ page }, testInfo) => {
   await requireAim(page);
   await expect(page.getByRole('heading', { name: 'Good day. I’m AIM.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Get started', exact: true }).click();
+  const welcome = page.getByRole('region', { name: 'Good day. I’m AIM.' });
+  const primary = welcome.getByRole('button', { name: 'Get started', exact: true });
+  const fractal = welcome.locator('canvas[data-royal-fractal]');
+  await expect(fractal).toHaveAttribute('aria-hidden', 'true');
+  await expect.poll(() => fractal.evaluate(canvas => canvas.getContext('2d').getImageData(360, 360, 1, 1).data[3])).toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [name, width, height] of [['narrow-phone', 320, 720], ['phone', 390, 844], ['desktop', 1280, 900]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(primary).toBeInViewport();
+    expect((await primary.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    if (name !== 'narrow-phone') await testInfo.attach(`royal-welcome-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await primary.click();
   await expect(page.getByRole('heading', { name: 'AIM Account & Security' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

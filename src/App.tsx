@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import {
   UserProfile,
   MemoryItem,
@@ -28,6 +28,7 @@ import { driveService } from './services/driveService';
 import { aimContextService, DEFAULT_PERSONAL_CONTEXT } from './services/aimContextService';
 import { jobScannerService } from './services/jobScannerService';
 import { Header } from './components/common/Header';
+import { RoyalFractal } from './components/common/RoyalFractal';
 import { CoachShell } from './components/coach/CoachShell';
 import { AimDashboardModule } from './components/modules/AimDashboardModule';
 import { OpportunityScannerModule } from './components/modules/OpportunityScannerModule';
@@ -508,7 +509,8 @@ export default function App() {
     onOpenLifeUpdate={() => requirePremiumUi(() => setActiveTab('life-update'))} onToast={showToast} />;
 
   return (
-    <div id="aim-app-root" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-indigo-500 selection:text-white">
+    <div id="aim-app-root" className="aim-royal min-h-screen flex flex-col font-sans selection:bg-indigo-500 selection:text-white">
+      {user && <div className="aim-royal-backdrop" aria-hidden="true"><RoyalFractal depth={1} /></div>}
       {/* Top Minimal Header with Live Weather & Time */}
       <Header
         userProfile={userProfile}
@@ -537,11 +539,17 @@ export default function App() {
             {loadError ? 'AIM couldn’t load your space. Please refresh to try again.' : 'Getting your space ready…'}
           </div>
         ) : !user ? (
-          <div className="max-w-xl mx-auto mt-12 text-center space-y-5">
-            <h1 className="text-2xl font-semibold">Good day. I’m AIM.</h1>
-            <p className="text-slate-300">I’ll help you find where to start. Sign in, and we’ll take it one step at a time.</p>
-            <button type="button" onClick={() => setIsAuthModalOpen(true)} className="rounded-xl bg-indigo-600 px-6 py-3 text-white font-semibold hover:bg-indigo-500">Get started</button>
-          </div>
+          <section className="aim-royal-hero aim-royal-entry" aria-labelledby="aim-welcome-title">
+            <div className="aim-royal-entry-copy">
+              <p className="aim-royal-eyebrow">Awareness · Intention · Motion</p>
+              <h1 id="aim-welcome-title">Good day. <span>I’m AIM.</span></h1>
+              <p>Find a clear place to start. We’ll take it one step at a time.</p>
+              <button type="button" onClick={() => setIsAuthModalOpen(true)} className="aim-royal-primary">
+                Get started <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <RoyalFractal className="aim-royal-entry-art" />
+          </section>
         ) : isOnboarding ? (
           <ConversationalHomeModule
             key={user.uid}

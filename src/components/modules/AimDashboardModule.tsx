@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, CalendarDays, Layers3, Sparkles } from 'lucide-react';
 import { AimBrand } from '../common/AimBrand';
+import { RoyalFractal } from '../common/RoyalFractal';
 import { AimHomeModule } from './AimHomeModule';
 import { CrystalLab } from './CrystalLab';
 import './crystal-dashboard.css';
@@ -12,12 +13,19 @@ function DashboardFrame({ preview = false, initialView, ownerId, availableViews 
   const showAtmosphere = preview || availableViews.includes('atmosphere');
   const view = chosenView === 'lab' && !showLab || chosenView === 'atmosphere' && !showAtmosphere ? 'day' : chosenView;
   return <div className="aim-dashboard" data-testid="aim-dashboard">
-    <section className="crystal-hero"><div className="crystal-hero-copy"><p className="crystal-eyebrow">AIM BEFORE I AM</p><h1>Your next move,<br /><span>in focus.</span></h1><p>A clear direction. A space that feels like you.</p>{preview && <p className="crystal-preview-label">Interactive dashboard preview · no account data</p>}</div><AimBrand large /></section>
+    <section className="crystal-hero aim-royal-hero aim-royal-dashboard-hero">
+      <div className="crystal-hero-copy">
+        <p className="crystal-eyebrow">AIM BEFORE I AM</p>
+        <h1>Your next move,<br /><span>in focus.</span></h1>
+        {preview && <p className="crystal-preview-label">Interactive dashboard preview · no account data</p>}
+      </div>
+      <RoyalFractal className="aim-royal-dashboard-art" depth={1} />
+      <div className="aim-royal-dashboard-emblem"><AimBrand large /></div>
+    </section>
     <div className="crystal-dashboard-nav" aria-label="Dashboard views">
       {preview ? <a className="crystal-secondary" href="/"><CalendarDays size={16} />Open my AIM<ArrowRight size={15} /></a> : <button type="button" aria-pressed={view === 'day'} onClick={() => setView('day')}><CalendarDays size={16} />My day</button>}
       {showLab && <button type="button" aria-pressed={view === 'lab'} onClick={() => setView('lab')}><Layers3 size={16} />Crystal Lab</button>}
       {showAtmosphere && <button type="button" aria-pressed={view === 'atmosphere'} onClick={() => setView('atmosphere')}><Sparkles size={16} />Atmosphere</button>}
-      <span>A space that feels like you</span>
     </div>
     <AdaptiveAtmosphere key={ownerId} ownerId={ownerId} visible={view === 'atmosphere'} />
     {view === 'lab' ? <CrystalLab /> : view === 'day' ? children : null}
@@ -35,5 +43,5 @@ export function AimDashboardModule(props: React.ComponentProps<typeof AimHomeMod
 }
 
 export function DashboardPreview({ atmosphere = false }: { atmosphere?: boolean }) {
-  return <main className="min-h-screen bg-slate-950 text-slate-100 p-3 sm:p-6"><div className="max-w-6xl mx-auto"><DashboardFrame preview ownerId="public-preview" initialView={atmosphere ? 'atmosphere' : 'lab'} /></div></main>;
+  return <main className="aim-royal min-h-screen p-3 sm:p-6"><div className="max-w-6xl mx-auto"><DashboardFrame preview ownerId="public-preview" initialView={atmosphere ? 'atmosphere' : 'lab'} /></div></main>;
 }
