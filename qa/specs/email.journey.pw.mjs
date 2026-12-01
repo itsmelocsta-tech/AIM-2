@@ -1,11 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import { getFirestore, collection, doc, getDoc, getDocs, deleteDoc } from 'firebase/firestore';
 
-const config = JSON.parse(readFileSync(new URL('../../firebase-applet-config.json', import.meta.url), 'utf8'));
+import { resolveFirebaseTarget } from '../../config/firebaseTarget.ts';
+
+const config = resolveFirebaseTarget(process.env);
 
 // Keep credentials and Firebase responses in memory. No storage-state files,
 // traces, video, account screens, or response bodies are attached. The only

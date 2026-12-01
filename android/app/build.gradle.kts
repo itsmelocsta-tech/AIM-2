@@ -6,6 +6,33 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val crashlyticsEnabled = providers.gradleProperty("aimCrashlytics").orNull == "true"
+val crashlyticsUpload = providers.gradleProperty("aimCrashlyticsUpload").orNull == "true"
+require(!crashlyticsUpload || crashlyticsEnabled) { "Crash reporting requires -PaimCrashlytics=true." }
+if (crashlyticsEnabled) {
+    require(!file("google-services.json").exists()) {
+        "Use the debug or release source folder for Firebase settings, not a shared google-services.json."
+    }
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+
+    val productionProject = (JsonSlurper().parse(rootProject.file("../firebase-applet-config.json")) as Map<*, *>)["projectId"]
+    gradle.taskGraph.whenReady {
+        for (variant in listOf("debug", "release")) {
+            val googleServicesTask = "process${variant.replaceFirstChar { it.uppercase() }}GoogleServices"
+            if (allTasks.none { it.path == ":app:$googleServicesTask" }) continue
+
+            val registration = file("src/$variant/google-services.json")
+            require(registration.isFile) { "Crashlytics requires a registered $variant Android app at src/$variant/google-services.json." }
+            val firebaseSettings = JsonSlurper().parse(registration) as Map<*, *>
+            val projectId = (firebaseSettings["project_info"] as? Map<*, *>)?.get("project_id") as? String
+            require(!projectId.isNullOrBlank() && (projectId == productionProject) == (variant == "release")) {
+                "Crashlytics requires the AIM production Firebase project for release and a separate project for debug."
+            }
+        }
+    }
+}
+
 val launchOffer = JsonSlurper().parse(rootProject.file("../play-launch-offer.json")) as Map<*, *>
 val webOrigin = (System.getenv("AIM_ANDROID_WEB_ORIGIN")?.takeIf { it.isNotBlank() }
     ?: "https://aim-2-sepia.vercel.app").trimEnd('/')
@@ -40,6 +67,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["aimWebHost"] = webUri.host
         manifestPlaceholders["aimAppLabel"] = "AIM"
+        manifestPlaceholders["aimCrashlyticsCollection"] = crashlyticsUpload.toString()
         buildConfigField("String", "AIM_WEB_ORIGIN", "\"$webOrigin\"")
         buildConfigField("String", "PLAY_SUBSCRIPTION_PRODUCT_ID", "\"${launchOffer["subscriptionProductId"]}\"")
         buildConfigField("String", "PLAY_BASE_PLAN_ID", "\"${launchOffer["basePlanId"]}\"")
@@ -100,6 +128,10 @@ android {
 }
 
 dependencies {
+    if (crashlyticsEnabled) {
+        implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+        implementation("com.google.firebase:firebase-crashlytics")
+    }
     testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")

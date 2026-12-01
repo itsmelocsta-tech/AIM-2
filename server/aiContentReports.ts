@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { getFirestore } from 'firebase-admin/firestore';
 import { AuthenticatedRequest, getFirebaseAdminApp } from './firebaseAdmin';
-import config from '../firebase-applet-config.json';
+import { getServerFirebaseTarget } from './firebaseTarget';
 
 export const REPORT_REASONS = ['unsafe', 'offensive', 'misleading', 'other'] as const;
 
@@ -18,7 +18,7 @@ export async function reportAiContent(req: AuthenticatedRequest, res: Response) 
     const app = getFirebaseAdminApp();
     if (!app) throw new Error('Unavailable');
     // Outside the client-writable user hierarchy; only trusted Admin code can read reports.
-    const db = getFirestore(app, config.firestoreDatabaseId);
+    const db = getFirestore(app, getServerFirebaseTarget().firestoreDatabaseId);
     const daily = db.collection('aiReportAllowances').doc(uid);
     const report = db.collection('aiContentReports').doc();
     const day = new Date().toISOString().slice(0, 10);

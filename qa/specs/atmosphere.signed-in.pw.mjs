@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { observeAudio, audioState } from '../helpers/sound-observer.mjs';
@@ -6,7 +5,9 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import { getFirestore, doc, setDoc, collection, getDoc, getDocs, deleteDoc } from 'firebase/firestore';
 
-const config = JSON.parse(readFileSync(new URL('../../firebase-applet-config.json', import.meta.url), 'utf8'));
+import { resolveFirebaseTarget } from '../../config/firebaseTarget.ts';
+
+const config = resolveFirebaseTarget(process.env);
 
 // Real Firebase sessions and deployed components, with explicitly seeded fictional
 // completed profiles. This does not claim onboarding or real AI generation passed.

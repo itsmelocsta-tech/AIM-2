@@ -15,6 +15,7 @@ __pycache__/
 android/.gradle/
 android/**/build/
 android/local.properties
+android/app/**/google-services.json
 *.jks
 *.keystore
 .server/
