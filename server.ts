@@ -32,17 +32,14 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-app.use('/api/optics', express.json({ limit: '2kb' }));
+app.use('/api/aim/optics', express.json({ limit: '2kb' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(withVercelFirebaseIdentity);
 app.use('/api/aim', requireAuth);
 app.use('/api/aim', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.delete('/api/aim/account', deleteAccount);
 app.post('/api/aim/content-reports', reportAiContent);
-
-// Public numerical utility: bounded inputs, no account data, AI or paid calls.
-app.post('/api/optics/compare', (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
+app.post('/api/aim/optics/compare', (req, res) => {
   try { res.json(compareCrystalLayers(req.body)); }
   catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid optics settings.' }); }
 });

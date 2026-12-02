@@ -54,26 +54,34 @@ test('deployed API is healthy and rejects unauthenticated Premium operations', a
   }
 });
 
-test('deployed Today sample reveals the artwork and interactive chapters on phone and desktop', async ({ page }, testInfo) => {
+test('deployed Today plays the real narration and reveals each chapter over the artwork', async ({ page }, testInfo) => {
   await page.goto('/dashboard-preview?view=today');
   const guide = page.getByRole('region', { name: 'Today’s plan guide' });
-  await expect(guide.getByRole('heading', { name: /Your next move/ })).toBeVisible();
-  await expect(guide.getByText('Sample plan', { exact: false })).toBeVisible();
+  const audio = guide.locator('audio');
+  await expect(page.getByRole('button', { name: 'Crystal Lab', exact: true })).toHaveCount(0);
+  await expect(guide.getByRole('heading', { level: 1 })).toHaveCount(0);
   const art = await page.request.get('/brand/aim-today-fractal.jpg');
   expect(art.ok()).toBe(true);
   expect(art.headers()['content-type']).toContain('image/jpeg');
+  await guide.getByRole('button', { name: 'Start narrated plan' }).click();
+  await expect(guide.getByRole('heading', { name: /Your next move/ })).toBeVisible();
+  await expect.poll(() => audio.evaluate(track => track.currentTime)).toBeGreaterThan(0);
   await testInfo.attach('today-phone.png', {
-    body: await guide.screenshot({ animations: 'disabled' }), contentType: 'image/png',
+    body: await guide.screenshot(), contentType: 'image/png',
   });
-  await guide.getByText('How to start').click();
-  await expect(guide.getByText(/Make three quick thumbnails/)).toBeVisible();
+  await expect(guide.getByText('Quiet sketch time')).toBeVisible({ timeout: 9000 });
+  expect(await audio.evaluate(track => track.currentTime)).toBeGreaterThanOrEqual(5.58);
+  await expect(guide.getByText('1 of 2 complete')).toBeVisible({ timeout: 9000 });
+  expect(await audio.evaluate(track => track.currentTime)).toBeGreaterThanOrEqual(11.285);
+  await guide.getByRole('button', { name: 'Pause guide' }).click();
+  expect(await audio.evaluate(track => track.paused)).toBe(true);
   await guide.getByRole('button', { name: 'Your time' }).click();
   await expect(guide.getByText('Quiet sketch time')).toBeVisible();
-  await guide.getByRole('button', { name: 'Priorities' }).click();
-  await expect(guide.getByText('1 of 2 complete')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 900 });
   await guide.getByRole('button', { name: 'Focus' }).click();
+  await guide.getByText('How to start').click();
+  await expect(guide.getByText(/Make three quick thumbnails/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await testInfo.attach('today-desktop.png', {
     body: await guide.screenshot({ animations: 'disabled' }), contentType: 'image/png',

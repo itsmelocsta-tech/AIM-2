@@ -37,6 +37,18 @@
   pointer-events: none;
 }
 
+.today-guide-stage[data-intro='true'] {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(370px, 44vw, 500px);
+  border-radius: 26px;
+}
+.today-guide-stage[data-intro='true']::after {
+  background: linear-gradient(0deg, #160d22 0%, #160d2288 20%, transparent 52%);
+}
+.today-guide-stage[data-intro='true'] .today-guide-actions { margin-top: auto; }
+.today-guide-stage[data-paused='true'] .today-guide-scene * { animation-play-state: paused; }
+
 .today-guide-topline, .today-guide-topline > span, .today-guide-actions,
 .today-guide-card-label, .today-guide-estimate, .today-guide-navigation, .today-guide-chapters,
 .today-guide-paging { display: flex; align-items: center; }
@@ -147,8 +159,8 @@
 .today-guide-disclosure[open] > summary svg { transform: rotate(180deg); }
 
 @keyframes today-write {
-  from { clip-path: inset(0 100% 0 0); opacity: 0; }
-  to { clip-path: inset(0 -5% 0 0); opacity: 1; }
+  from { clip-path: inset(-.18em 100% -.18em 0); opacity: 0; }
+  to { clip-path: inset(-.18em -5% -.18em 0); opacity: 1; }
 }
 @keyframes today-rise {
   from { opacity: 0; transform: translateY(18px) rotateX(-9deg); }

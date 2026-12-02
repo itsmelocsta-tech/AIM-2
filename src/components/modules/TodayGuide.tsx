@@ -1,36 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock3, Focus, ListChecks, Pause, Volume2 } from 'lucide-react';
 import { AimBrand } from '../common/AimBrand';
-import { VoiceEngine } from '../../services/voiceService';
 import type { DailyPlan } from '../../types';
 import './today-guide.css';
 
+// Match the start of each spoken section in aim-today-guide.wav.
 const chapters = [
-  { label: 'Focus', icon: Focus, title: 'Your next move,', accent: 'in focus.' },
-  { label: 'Your time', icon: Clock3, title: 'Make some', accent: 'room for it.' },
-  { label: 'Priorities', icon: ListChecks, title: 'One thing', accent: 'at a time.' },
+  { label: 'Focus', icon: Focus, title: 'Your next move,', accent: 'in focus.', startsAt: 0 },
+  { label: 'Your time', icon: Clock3, title: 'Make some', accent: 'room for it.', startsAt: 5.58 },
+  { label: 'Priorities', icon: ListChecks, title: 'One thing', accent: 'at a time.', startsAt: 11.285 },
 ] as const;
 
-type Playback = 'quiet' | 'loading' | 'playing' | 'paused' | 'error';
-
-function narrationFor(plan: DailyPlan) {
-  const nextTask = plan.priorityTasks.find(task => !task.completed);
-  return [
-    nextTask
-      ? `Okay, let’s focus on your next move. Here’s where I’d start. ${nextTask.task}. Give it a little space. We can figure out the rest from there.`
-      : plan.priorityTasks.length
-        ? 'Okay, you’ve finished your priorities for today. Take a breath. If there’s something else you want to work on, you can add it when you’re ready.'
-        : 'Okay, let’s take a look at your day. Pick one thing you want to move forward. We can figure out the rest from there.',
-    plan.timeBlocks.length
-      ? 'Now let’s make some room for it. Take a look at what you already have on the schedule and choose a time that actually works for you.'
-      : 'Take a second to think about when you could do it. Even a short block of time can be enough to get started.',
-    plan.priorityTasks.some(task => !task.completed)
-      ? 'Here’s what’s on your list today. You can open any priority for a little more detail. Start with the one you can actually do next.'
-      : plan.priorityTasks.length
-        ? 'You’ve finished the priorities on your list. Take a second to notice that. You can open the plan if you want to add something else.'
-        : 'You can add a priority when you know what you want to do. One concrete step is a good place to start.',
-  ];
-}
+type Playback = 'quiet' | 'loading' | 'playing' | 'paused' | 'finished' | 'error';
 
 function formatTodayDate(value: string) {
   const date = new Date(`${value}T12:00:00Z`);
@@ -40,114 +21,122 @@ function formatTodayDate(value: string) {
 }
 
 export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan; onOpenPlan?: () => void }) {
-  const [chapter, setChapter] = useState(0);
+  const [chapter, setChapter] = useState<number | null>(null);
   const [playback, setPlayback] = useState<Playback>('quiet');
-  const [message, setMessage] = useState('');
-  const engine = useRef<VoiceEngine | null>(null);
-  const request = useRef(0);
-  const currentPlan = useRef(plan);
-  useEffect(() => { currentPlan.current = plan; }, [plan]);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const playRequest = useRef(0);
+  const followAudio = useRef(false);
 
   useEffect(() => {
+    const track = audio.current;
     const stopWhenHidden = () => {
-      if (!document.hidden) return;
-      request.current += 1;
-      engine.current?.stopSpeaking();
-      setPlayback('quiet');
+      if (!document.hidden || !followAudio.current) return;
+      playRequest.current += 1;
+      followAudio.current = false;
+      track?.pause();
+      setPlayback('paused');
     };
     document.addEventListener('visibilitychange', stopWhenHidden);
     return () => {
-      request.current += 1;
-      engine.current?.stopSpeaking();
+      playRequest.current += 1;
+      followAudio.current = false;
+      track?.pause();
       document.removeEventListener('visibilitychange', stopWhenHidden);
     };
   }, []);
 
-  function playChapter(index: number) {
-    const voice = engine.current ?? new VoiceEngine();
-    engine.current = voice;
-    const turn = ++request.current;
-    if (voice.getPreferences().isMuted) {
-      setPlayback('quiet');
-      setMessage('Voice is muted in Settings. You can still explore each section.');
-      return;
+  useEffect(() => {
+    if (playback === 'loading') {
+      const timer = window.setTimeout(narrationFailed, 12000);
+      return () => window.clearTimeout(timer);
     }
+    if (playback !== 'playing') return;
+    let frame: number;
+    const tick = () => {
+      syncChapter();
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [playback]);
 
+  function playFrom(start?: number) {
+    const track = audio.current;
+    if (!track) return;
+    const turn = ++playRequest.current;
+    followAudio.current = true;
     setPlayback('loading');
-    setMessage('');
-    void voice.speak(narrationFor(currentPlan.current)[index], {
-      emotion: 'casual',
-      formatForSpeech: false,
-      onStateChange: state => {
-        if (turn !== request.current || state !== 'playing') return;
-        setChapter(index);
-        setPlayback('playing');
-      },
-      onEnd: () => {
-        if (turn !== request.current) return;
-        if (index + 1 < chapters.length) playChapter(index + 1);
-        else setPlayback('quiet');
-      },
-      onError: () => {
-        if (turn !== request.current) return;
-        request.current += 1;
-        setPlayback('error');
-        setMessage('The voice couldn’t play. Try Listen again, or keep exploring below.');
-      },
+    if (track.error) track.load();
+    if (start !== undefined) track.currentTime = start;
+    void track.play().catch(() => {
+      if (turn === playRequest.current) narrationFailed();
     });
   }
 
-  function selectChapter(index: number) {
-    if (index === chapter && playback !== 'loading') return;
+  function syncChapter() {
+    const track = audio.current;
+    if (!track || !followAudio.current || track.paused || track.seeking || track.readyState < 3) return;
+    const time = track.currentTime;
+    const index = chapters.reduce((active, scene, i) => time >= scene.startsAt ? i : active, 0);
     setChapter(index);
-    setMessage('');
-    if (playback === 'playing' || playback === 'loading') playChapter(index);
-    else {
-      request.current += 1;
-      engine.current?.stopSpeaking();
-      setPlayback('quiet');
+    setPlayback('playing');
+  }
+
+  function stopFollowingVoice(next: Playback) {
+    playRequest.current += 1;
+    followAudio.current = false;
+    audio.current?.pause();
+    setPlayback(next);
+  }
+
+  function narrationFailed() {
+    if (followAudio.current) stopFollowingVoice('error');
+  }
+
+  function selectChapter(index: number) {
+    if (followAudio.current) {
+      playFrom(chapters[index].startsAt);
+      return;
     }
+    stopFollowingVoice('quiet');
+    setChapter(index);
   }
 
   function togglePlayback() {
-    if (playback === 'loading') {
-      request.current += 1;
-      engine.current?.stopSpeaking();
-      setPlayback('quiet');
-    } else if (playback === 'playing') {
-      engine.current?.pause();
-      setPlayback('paused');
-    } else if (playback === 'paused') {
-      engine.current?.resume();
-      setPlayback('playing');
+    if (playback === 'playing' || playback === 'loading') {
+      stopFollowingVoice('paused');
     } else {
-      playChapter(chapter);
+      if (playback === 'finished') setChapter(null);
+      playFrom(playback === 'paused' ? undefined : chapters[playback === 'finished' ? 0 : chapter ?? 0].startsAt);
     }
   }
 
   function openPlan() {
-    request.current += 1;
-    engine.current?.stopSpeaking();
-    setPlayback('quiet');
+    stopFollowingVoice('quiet');
     onOpenPlan?.();
   }
 
-  const scene = chapters[chapter];
+  const scene = chapter === null ? null : chapters[chapter];
   const date = formatTodayDate(plan.date);
   const firstTask = plan.priorityTasks.find(task => !task.completed);
   const tasksComplete = plan.priorityTasks.filter(task => task.completed).length;
-  const soundLabel = playback === 'playing' ? 'Pause guide' : playback === 'paused' ? 'Resume guide'
-    : playback === 'loading' ? 'Cancel loading voice' : playback === 'error' ? 'Try Listen again' : 'Listen to guide';
+  const soundLabel = playback === 'playing' || playback === 'loading' ? 'Pause guide' : playback === 'paused' ? 'Resume guide'
+    : playback === 'finished' ? 'Replay guide' : playback === 'error' ? 'Try voice again' : scene ? 'Listen to guide' : 'Start narrated plan';
 
   return (
     <section className="today-guide" aria-label="Today’s plan guide">
-      <div className="today-guide-stage">
+      <audio ref={audio} src="/brand/aim-today-guide.wav" preload="none" playsInline
+        onPlaying={syncChapter} onSeeked={syncChapter} onError={narrationFailed}
+        onWaiting={() => { if (followAudio.current) setPlayback('loading'); }}
+        onPause={() => { if (followAudio.current && !audio.current?.ended) stopFollowingVoice('paused'); }}
+        onEnded={() => stopFollowingVoice('finished')} />
+      <div className="today-guide-stage" data-intro={!scene} data-paused={playback === 'paused' || playback === 'loading'}>
         <div className="today-guide-topline">
           <span><CalendarDays size={15} aria-hidden="true" /> Today{date && <time dateTime={plan.date}>{date}</time>}</span>
           <AimBrand />
         </div>
 
-        <div className="today-guide-scene" key={chapter} data-opening={chapter === 0}>
+        {scene && <div className="today-guide-scene" key={chapter} data-opening={chapter === 0}>
           <div className="today-guide-heading">
             <h1><span>{scene.title}</span><em>{scene.accent}</em></h1>
             <p>{chapter === 0 ? 'A clear direction and a space that feels like you.' : chapter === 1
@@ -179,20 +168,24 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
               </details>)}
             </div> : <p>No priorities yet. Open your plan to add one.</p>)}
           </div>
-        </div>
+        </div>}
 
-        {onOpenPlan ? <><div className="today-guide-actions">
+        <div className="today-guide-actions">
           <button type="button" className="today-guide-listen" onClick={togglePlayback}>
-            {playback === 'playing' ? <Pause size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
+            {playback === 'playing' || playback === 'loading' ? <Pause size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
             {soundLabel}
           </button>
-          <button type="button" className="today-guide-open" onClick={openPlan}>Open today’s plan <ArrowRight size={16} aria-hidden="true" /></button>
+          {!scene && <button type="button" className="today-guide-open" onClick={() => {
+            stopFollowingVoice('quiet');
+            setChapter(0);
+          }}>Read plan <ArrowRight size={16} aria-hidden="true" /></button>}
+          {onOpenPlan && scene && <button type="button" className="today-guide-open" onClick={openPlan}>Open today’s plan <ArrowRight size={16} aria-hidden="true" /></button>}
         </div>
-        <p className="today-guide-message" role="status">{message || (playback === 'loading' ? 'Getting the voice ready…' : '')}</p></> :
-          <p className="today-guide-message">Sample plan · Voice is available in your signed-in plan.</p>}
+        <p className="today-guide-message" role="status">{playback === 'loading' ? 'Getting the voice ready…'
+          : playback === 'error' ? 'The audio couldn’t play. Try again, or read the plan.' : onOpenPlan ? '' : 'Sample plan'}</p>
       </div>
 
-      <div className="today-guide-navigation">
+      {chapter !== null && <div className="today-guide-navigation">
         <div className="today-guide-chapters" role="group" aria-label="Explore today">
           {chapters.map(({ label, icon: Icon }, index) => <button type="button" key={label} aria-pressed={index === chapter} onClick={() => selectChapter(index)}>
             <Icon size={17} aria-hidden="true" />{label}
@@ -202,7 +195,7 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
           {chapter > 0 && <button type="button" onClick={() => selectChapter(chapter - 1)} aria-label="Previous section"><ArrowLeft size={17} aria-hidden="true" /></button>}
           {chapter < chapters.length - 1 && <button type="button" onClick={() => selectChapter(chapter + 1)} aria-label="Next"><span>Next</span> <ArrowDown size={16} aria-hidden="true" /></button>}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }
