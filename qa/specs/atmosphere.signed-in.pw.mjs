@@ -5,14 +5,13 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import { getFirestore, doc, setDoc, collection, getDoc, getDocs, deleteDoc } from 'firebase/firestore';
 
-import { resolveFirebaseTarget } from '../../config/firebaseTarget.ts';
-
-const config = resolveFirebaseTarget(process.env);
+import { getFirebasePreviewConfig } from '../helpers/verify-firebase-preview.mjs';
 
 // Real Firebase sessions and deployed components, with explicitly seeded fictional
 // completed profiles. This does not claim onboarding or real AI generation passed.
 // Credentials stay in memory; screenshots crop only the atmosphere panel.
 test('signed-in atmosphere settings persist across reload and isolate accounts', async ({ page }, testInfo) => {
+  const config = await getFirebasePreviewConfig();
   const app = initializeApp(config, `atmosphere-qa-${randomUUID()}`);
   const auth = getAuth(app);
   const db = getFirestore(app, config.firestoreDatabaseId);

@@ -1,8 +1,7 @@
 import type { Response } from 'express';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
 import { AuthenticatedRequest, getFirebaseAdminApp } from './firebaseAdmin';
-import { getServerFirebaseTarget } from './firebaseTarget';
+import { getFirebaseFirestore } from './firebaseFirestore';
 import { userVoiceCache } from './voice/userVoiceCache';
 
 /** Delete only the authenticated account. Leave Auth usable if cleanup needs a retry. */
@@ -19,7 +18,7 @@ export async function deleteAccount(req: AuthenticatedRequest, res: Response) {
   try {
     const app = getFirebaseAdminApp();
     if (!app) throw new Error('Unavailable');
-    const db = getFirestore(app, getServerFirebaseTarget().firestoreDatabaseId);
+    const db = getFirebaseFirestore(app);
     await db.recursiveDelete(db.collection('users').doc(uid));
     for (const name of ['billing_tokens', 'aiContentReports']) {
       const records = await db.collection(name).where('uid', '==', uid).get();

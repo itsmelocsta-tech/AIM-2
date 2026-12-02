@@ -59,8 +59,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      VITE_AIM_FIREBASE_ENVIRONMENT: ${{ vars.AIM_QA_FIREBASE_ENVIRONMENT }}
-      VITE_AIM_FIREBASE_CONFIG: ${{ vars.AIM_QA_FIREBASE_CONFIG }}
+      VITE_AIM_FIREBASE_ENVIRONMENT: ${{ (github.head_ref || github.ref_name) == vars.AIM_QA_FIREBASE_BRANCH && vars.AIM_QA_FIREBASE_ENVIRONMENT || '' }}
+      VITE_AIM_FIREBASE_CONFIG: ${{ (github.head_ref || github.ref_name) == vars.AIM_QA_FIREBASE_BRANCH && vars.AIM_QA_FIREBASE_CONFIG || '' }}
     permissions:
       contents: read
       deployments: read

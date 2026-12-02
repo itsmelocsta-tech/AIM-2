@@ -11,6 +11,8 @@ import { AIMVoiceService } from './server/voice/AIMVoiceService';
 import { PLAIN_LANGUAGE_INSTRUCTION } from './server/plainLanguage';
 import { AIMOsService } from './server/aimOsService';
 import { requireAuth } from './server/firebaseAdmin';
+import { withVercelFirebaseIdentity } from './server/firebaseVercelCredential';
+import { getServerFirebaseTarget } from './server/firebaseTarget';
 import { readEntitlement, requirePremium } from './server/entitlementService';
 import { compareCrystalLayers } from './server/crystalOptics';
 import { generateWithFallback } from './server/generateWithFallback';
@@ -32,6 +34,7 @@ const PORT = 3000;
 
 app.use('/api/optics', express.json({ limit: '2kb' }));
 app.use(express.json({ limit: '10mb' }));
+app.use(withVercelFirebaseIdentity);
 app.use('/api/aim', requireAuth);
 app.use('/api/aim', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.delete('/api/aim/account', deleteAccount);
@@ -258,7 +261,12 @@ app.post('/api/billing/rtdn', async (req: Request, res: Response) => {
 });
 
 app.get('/api/health', (req: Request, res: Response) => {
-  res.json({ status: 'ok', time: new Date().toISOString(), hasApiKey: Boolean(process.env.GEMINI_API_KEY) });
+  res.json({
+    status: 'ok',
+    time: new Date().toISOString(),
+    hasApiKey: Boolean(process.env.GEMINI_API_KEY),
+    firebaseProjectId: getServerFirebaseTarget().projectId,
+  });
 });
 
 // Chat & General Reasoning Endpoint

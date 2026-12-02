@@ -4,14 +4,13 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import { getFirestore, collection, doc, getDoc, getDocs, deleteDoc } from 'firebase/firestore';
 
-import { resolveFirebaseTarget } from '../../config/firebaseTarget.ts';
-
-const config = resolveFirebaseTarget(process.env);
+import { getFirebasePreviewConfig } from '../helpers/verify-firebase-preview.mjs';
 
 // Keep credentials and Firebase responses in memory. No storage-state files,
 // traces, video, account screens, or response bodies are attached. The only
 // screenshots crop fictional content or the Premium dialog, excluding account controls.
 test('real Basic email account completes onboarding, persistence, opportunities and sign-in', async ({ page }, testInfo) => {
+  const config = await getFirebasePreviewConfig();
   const cleanup = await request.newContext({ timeout: 20000 });
   const suffix = randomUUID();
   const email = `aim-qa-${suffix}@example.com`;

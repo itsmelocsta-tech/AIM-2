@@ -2,6 +2,7 @@ import { getApps, initializeApp, cert, App } from 'firebase-admin/app';
 import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 import { Request, Response, NextFunction } from 'express';
 import { getServerFirebaseTarget } from './firebaseTarget';
+import { getVercelFirebaseCredential } from './firebaseVercelCredential';
 
 let appInstance: App | null = null;
 
@@ -13,14 +14,15 @@ export function getFirebaseAdminApp(): App | null {
     } else {
       try {
         const { projectId } = getServerFirebaseTarget();
-        const rawCredential = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+        const previewCredential = getVercelFirebaseCredential(projectId, process.env);
+        const rawCredential = previewCredential ? undefined : process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
         const serviceAccount = rawCredential ? JSON.parse(rawCredential) : null;
         if (serviceAccount && serviceAccount.project_id !== projectId) {
           throw new Error('Firebase credential project does not match AIM');
         }
         appInstance = initializeApp({
           projectId,
-          ...(serviceAccount ? { credential: cert(serviceAccount) } : {}),
+          ...(previewCredential || serviceAccount ? { credential: previewCredential ?? cert(serviceAccount) } : {}),
         });
       } catch (err) {
         // Credential parsing errors can include secret-bearing input; never log them.
