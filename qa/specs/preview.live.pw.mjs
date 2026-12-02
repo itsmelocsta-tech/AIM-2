@@ -62,7 +62,9 @@ test('deployed Today sample reveals the artwork and interactive chapters on phon
   const art = await page.request.get('/brand/aim-today-fractal.jpg');
   expect(art.ok()).toBe(true);
   expect(art.headers()['content-type']).toContain('image/jpeg');
-  await guide.screenshot({ path: testInfo.outputPath('today-phone.png'), animations: 'disabled' });
+  await testInfo.attach('today-phone.png', {
+    body: await guide.screenshot({ animations: 'disabled' }), contentType: 'image/png',
+  });
   await guide.getByText('How to start').click();
   await expect(guide.getByText(/Make three quick thumbnails/)).toBeVisible();
   await guide.getByRole('button', { name: 'Your time' }).click();
@@ -73,5 +75,7 @@ test('deployed Today sample reveals the artwork and interactive chapters on phon
   await page.setViewportSize({ width: 1280, height: 900 });
   await guide.getByRole('button', { name: 'Focus' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await guide.screenshot({ path: testInfo.outputPath('today-desktop.png'), animations: 'disabled' });
+  await testInfo.attach('today-desktop.png', {
+    body: await guide.screenshot({ animations: 'disabled' }), contentType: 'image/png',
+  });
 });
