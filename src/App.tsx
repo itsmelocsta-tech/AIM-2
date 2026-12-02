@@ -472,6 +472,7 @@ export default function App() {
     ? userProfile.firstRunGuideStep
     : undefined;
   const currentTab = guideStep === 'planner' ? 'planner' : guideStep === 'check-in' ? 'check-in' : guideStep === 'intro' ? 'home' : activeTab;
+  const ambientScene = !user ? 'welcome' : isOnboarding || guideStep ? 'quiet' : 'workspace';
 
   // Every section change starts at the top, including the first-run guide.
   useEffect(() => {
@@ -508,7 +509,7 @@ export default function App() {
     onOpenLifeUpdate={() => requirePremiumUi(() => setActiveTab('life-update'))} onToast={showToast} />;
 
   return (
-    <div id="aim-app-root" className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-indigo-500 selection:text-white">
+    <div id="aim-app-root" data-aim-scene={ambientScene} className="aim-fractal-shell flex flex-col font-sans text-slate-100 selection:bg-indigo-500 selection:text-white">
       {/* Top Minimal Header with Live Weather & Time */}
       <Header
         userProfile={userProfile}
@@ -537,10 +538,10 @@ export default function App() {
             {loadError ? 'AIM couldn’t load your space. Please refresh to try again.' : 'Getting your space ready…'}
           </div>
         ) : !user ? (
-          <div className="max-w-xl mx-auto mt-12 text-center space-y-5">
-            <h1 className="text-2xl font-semibold">Good day. I’m AIM.</h1>
-            <p className="text-slate-300">I’ll help you find where to start. Sign in, and we’ll take it one step at a time.</p>
-            <button type="button" onClick={() => setIsAuthModalOpen(true)} className="rounded-xl bg-indigo-600 px-6 py-3 text-white font-semibold hover:bg-indigo-500">Get started</button>
+          <div className="aim-welcome">
+            <h1>Good day. <em>I’m AIM.</em></h1>
+            <p>I’ll help you find where to start. Sign in, and we’ll take it one step at a time.</p>
+            <button type="button" onClick={() => setIsAuthModalOpen(true)}>Get started</button>
           </div>
         ) : isOnboarding ? (
           <ConversationalHomeModule

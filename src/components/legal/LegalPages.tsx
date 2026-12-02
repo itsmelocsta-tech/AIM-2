@@ -19,7 +19,7 @@ function LegalShell({ title, kind, children }: { title: string; kind: LegalPageK
       : 'AIM Terms of Use: rules and limits for the AIM planning and wellness-support service.';
   }, [kind, title]);
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100 sm:py-12">
+    <main className="aim-fractal-shell px-4 py-8 text-slate-100 sm:py-12" data-aim-scene="quiet">
       <article className="mx-auto max-w-3xl rounded-3xl border border-slate-800 bg-slate-900/80 p-5 shadow-xl sm:p-10">
         <a href="/" className="text-sm font-semibold text-indigo-300 hover:text-indigo-200">AIM</a>
         <h1 className="mt-4 text-3xl font-bold tracking-tight text-white">{title}</h1>
@@ -163,7 +163,7 @@ export function TermsOfUsePage() {
 
 export function AILimitedUseNotice({ onContinue, onSignOut }: { onContinue: () => void; onSignOut: () => void }) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/95 px-4 py-8" role="dialog" aria-modal="true" aria-labelledby="aim-ai-notice-title">
+    <div className="aim-fractal-shell fixed inset-0 z-[100] flex items-center justify-center px-4 py-8" data-aim-scene="quiet" role="dialog" aria-modal="true" aria-labelledby="aim-ai-notice-title">
       <section className="max-h-full w-full max-w-xl overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl sm:p-8">
         <h1 id="aim-ai-notice-title" className="text-2xl font-bold text-white">A quick note about your information</h1>
         <div className="mt-4 space-y-3 text-sm leading-6 text-slate-200">

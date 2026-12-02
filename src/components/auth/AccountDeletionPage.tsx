@@ -25,7 +25,7 @@ export function AccountDeletionPage() {
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Deletion did not finish. Please retry.'); }
     finally { setBusy(false); }
   }
-  return <main className="min-h-screen bg-slate-950 text-white px-4 py-12">
+  return <main className="aim-fractal-shell px-4 py-12 text-white" data-aim-scene="quiet">
     <section className="mx-auto max-w-lg rounded-3xl border border-slate-800 bg-slate-900 p-6 space-y-5">
       <h1 className="text-2xl font-bold">Delete your AIM account</h1>
       {deleted ? <p role="status">Your AIM account and saved AIM data were deleted.</p> : <>

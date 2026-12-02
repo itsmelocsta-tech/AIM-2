@@ -49,5 +49,5 @@ const samplePlan: DailyPlan = {
 };
 
 export function DashboardPreview({ atmosphere = false }: { atmosphere?: boolean }) {
-  return <main className="min-h-screen bg-slate-950 text-slate-100 p-3 sm:p-6"><div className="max-w-6xl mx-auto"><DashboardFrame preview ownerId="public-preview" initialView={atmosphere ? 'atmosphere' : 'day'} dayHero={<TodayGuide plan={samplePlan} />} /></div></main>;
+  return <main className="aim-fractal-shell p-3 text-slate-100 sm:p-6" data-aim-scene="workspace"><div className="max-w-6xl mx-auto"><DashboardFrame preview ownerId="public-preview" initialView={atmosphere ? 'atmosphere' : 'day'} dayHero={<TodayGuide plan={samplePlan} />} /></div></main>;
 }

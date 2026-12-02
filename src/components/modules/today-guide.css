@@ -1,7 +1,7 @@
 .today-guide {
-  --today-ink: #f9f1ff;
+  --today-ink: var(--aim-ink);
   --today-muted: #d2c3de;
-  --today-gold: #f1d1a1;
+  --today-gold: var(--aim-gold);
   --today-edge: #68507c;
   color: var(--today-ink);
 }
@@ -23,7 +23,7 @@
   position: absolute;
   z-index: -2;
   inset: 0;
-  background: #170e22 url('/brand/aim-today-fractal.jpg') 72% 51% / cover no-repeat;
+  background: #170e22 var(--aim-fractal-art) 72% 51% / cover no-repeat;
   opacity: .78;
 }
 
@@ -76,7 +76,7 @@
 
 .today-guide-heading h1 > * { display: block; }
 .today-guide-heading h1 > span { animation: today-write .68s cubic-bezier(.2, .7, .2, 1) both; }
-.today-guide-heading h1 em { color: #e5c5ff; font-weight: 400; animation: today-write .64s .15s cubic-bezier(.2, .7, .2, 1) both; }
+.today-guide-heading h1 em { color: var(--aim-lilac); font-weight: 400; animation: today-write .64s .15s cubic-bezier(.2, .7, .2, 1) both; }
 .today-guide-heading p { margin-top: 18px; color: var(--today-muted); font-size: clamp(.88rem, 2vw, 1.04rem); animation: today-rise .45s .27s ease-out both; }
 
 .today-guide-card {
@@ -132,7 +132,7 @@
   font-weight: 650;
   font-size: .86rem;
 }
-.today-guide .today-guide-listen { padding: 0 16px; color: #21112d; background: #e6c7ff; }
+.today-guide .today-guide-listen { padding: 0 16px; color: #21112d; background: var(--aim-lilac); }
 .today-guide .today-guide-listen:hover { background: #f0dcff; }
 .today-guide .today-guide-open { padding: 0 11px; color: var(--today-ink); }
 .today-guide .today-guide-open:hover, .today-guide-paging button:hover, .today-guide-chapters button:hover { background: #422851; }

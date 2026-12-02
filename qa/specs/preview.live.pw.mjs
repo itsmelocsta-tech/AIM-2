@@ -31,15 +31,30 @@ async function requireAim(page) {
   return response;
 }
 
-test('exact-head deployed AIM renders its public phone entry and account controls', async ({ page }, testInfo) => {
-  await requireAim(page);
+test('Open my AIM keeps the Today fractal through welcome and sign-in', async ({ page }, testInfo) => {
+  await page.goto('/dashboard-preview?view=today');
+  const artwork = shell => getComputedStyle(shell, '::before').backgroundImage.match(/url\([^)]+\)/)?.[0];
+  const shell = page.locator('.aim-fractal-shell');
+  const todayArt = await shell.evaluate(artwork);
+  expect(todayArt).toContain('aim-today-fractal.jpg');
+  const todayOpacity = await shell.evaluate(element => Number(getComputedStyle(element, '::before').opacity));
+  await page.getByRole('link', { name: 'Open my AIM' }).click();
+  await expect(page).toHaveURL(new URL('/', process.env.AIM_PREVIEW_URL).href);
   await expect(page.getByRole('heading', { name: 'Good day. I’m AIM.' })).toBeVisible();
+  expect(await shell.evaluate(artwork)).toBe(todayArt);
+  expect(await shell.evaluate(element => Number(getComputedStyle(element, '::before').opacity))).toBeGreaterThan(todayOpacity);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await testInfo.attach('fractal-welcome-phone.png', { body: await page.screenshot(), contentType: 'image/png' });
   await page.getByRole('button', { name: 'Get started', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'AIM Account & Security' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  expect(await shell.evaluate(artwork)).toBe(todayArt);
+  await expect(page.locator('.aim-signin-sheet')).toHaveCSS('background-color', 'rgb(40, 27, 53)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  // Only public UI: never capture a signed-in account, token, network trace, or storage state.
-  await page.screenshot({ path: testInfo.outputPath('public-phone-entry.png') });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await testInfo.attach('fractal-signin-desktop.png', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.getByRole('button', { name: 'Close' }).click();
+  await testInfo.attach('fractal-welcome-desktop.png', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
 test('deployed API is healthy and rejects unauthenticated Premium operations', async ({ page }) => {

@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 test('Today shows the saved next action and lets the user explore the whole plan silently', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/qa/dashboard-harness/');
+  await expect(page.locator('.aim-fractal-shell')).toHaveCSS('background-color', 'rgb(20, 14, 32)');
+  expect(await page.locator('.aim-fractal-shell').evaluate(shell => getComputedStyle(shell, '::before').backgroundImage)).toContain('aim-today-fractal.jpg');
   const guide = page.getByRole('region', { name: 'Today’s plan guide' });
   await expect(guide.getByRole('heading', { level: 1 })).toHaveCount(0);
   await guide.getByRole('button', { name: 'Read plan' }).click();
