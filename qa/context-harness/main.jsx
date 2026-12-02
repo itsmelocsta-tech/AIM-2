@@ -26,7 +26,7 @@ function Harness() {
     <form onSubmit={event => { event.preventDefault(); nav.mention(text); setText(''); }}>
       <label>Tell AIM<input aria-label="Tell AIM" value={text} onChange={e => setText(e.target.value)} className="bg-slate-800 p-2" /></label><button type="submit">Share</button>
     </form>
-    <AimDashboardModule atmosphereOwnerId={userId} availableViews={nav.spaces} availableModules={nav.modules} userProfile={profile} dailyPlan={DEFAULT_DAILY_PLAN} context={DEFAULT_PERSONAL_CONTEXT} projects={[]} onRefreshRecommendation={() => {}} onNavigateToTab={setActiveTab} onToast={() => {}} />
+    <AimDashboardModule atmosphereOwnerId={userId} availableViews={nav.spaces} availableModules={nav.modules} userProfile={profile} dailyPlan={DEFAULT_DAILY_PLAN} context={DEFAULT_PERSONAL_CONTEXT} projects={[]} onRefreshRecommendation={() => {}} onNavigateToTab={setActiveTab} onOpenPlan={() => setActiveTab('planner')} onToast={() => {}} />
   </main>;
 }
 createRoot(document.getElementById('root')).render(<Harness />);

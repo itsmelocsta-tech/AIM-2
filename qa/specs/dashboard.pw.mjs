@@ -36,9 +36,9 @@ test('My day preserves saved state and direct planner access', async ({ page }) 
   await expect(summary).toContainText('1 / 2 complete');
   await page.getByRole('button', { name: 'Complete fixture task' }).click();
   await expect(summary).toContainText('2 / 2 complete');
-  await page.getByRole('button', { name: 'Read plan' }).click();
   await page.getByRole('button', { name: 'Open today’s plan' }).click();
   await expect(page.getByLabel('Navigation destination')).toHaveText('planner');
+  await page.getByRole('button', { name: 'Back to Today' }).click();
   await page.getByRole('button', { name: 'Atmosphere', exact: true }).click();
   await page.getByRole('button', { name: 'My day', exact: true }).click();
   await page.getByText('More from Today', { exact: true }).click();

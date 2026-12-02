@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock3, Focus, ListChecks, Pause, Volume2 } from 'lucide-react';
 import { AimBrand } from '../common/AimBrand';
+import { nextFinisherTask } from '../../services/finishingWorkflow';
 import type { DailyPlan } from '../../types';
 import './today-guide.css';
 
@@ -20,12 +21,20 @@ function formatTodayDate(value: string) {
   }).format(date);
 }
 
-export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan; onOpenPlan?: () => void }) {
+export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan; onOpenPlan?: (taskId?: string) => void }) {
   const [chapter, setChapter] = useState<number | null>(null);
   const [playback, setPlayback] = useState<Playback>('quiet');
   const audio = useRef<HTMLAudioElement | null>(null);
   const playRequest = useRef(0);
   const followAudio = useRef(false);
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  const focusReadHeading = useRef(false);
+
+  useEffect(() => {
+    if (chapter === null || !focusReadHeading.current) return;
+    focusReadHeading.current = false;
+    heading.current?.focus({ preventScroll: true });
+  }, [chapter]);
 
   useEffect(() => {
     const track = audio.current;
@@ -111,14 +120,14 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
     }
   }
 
-  function openPlan() {
+  function openPlan(taskId?: string) {
     stopFollowingVoice('quiet');
-    onOpenPlan?.();
+    onOpenPlan?.(taskId);
   }
 
   const scene = chapter === null ? null : chapters[chapter];
   const date = formatTodayDate(plan.date);
-  const firstTask = plan.priorityTasks.find(task => !task.completed);
+  const firstTask = nextFinisherTask(plan);
   const tasksComplete = plan.priorityTasks.filter(task => task.completed).length;
   const soundLabel = playback === 'playing' || playback === 'loading' ? 'Pause guide' : playback === 'paused' ? 'Resume guide'
     : playback === 'finished' ? 'Replay guide' : playback === 'error' ? 'Try voice again' : scene ? 'Listen to guide' : 'Start narrated plan';
@@ -138,7 +147,7 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
 
         {scene && <div className="today-guide-scene" key={chapter} data-opening={chapter === 0}>
           <div className="today-guide-heading">
-            <h1><span>{scene.title}</span><em>{scene.accent}</em></h1>
+            <h1 ref={heading} tabIndex={-1}><span>{scene.title}</span><em>{scene.accent}</em></h1>
             <p>{chapter === 0 ? 'A clear direction and a space that feels like you.' : chapter === 1
               ? 'Find a spot in the day that fits.' : 'See what’s left and choose where to start.'}</p>
           </div>
@@ -154,6 +163,9 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
                 <summary>How to start <ChevronDown size={16} aria-hidden="true" /></summary>
                 <p>{firstTask.description}</p>
               </details>}
+              {onOpenPlan && firstTask && <button type="button" className="today-guide-task-link" onClick={() => openPlan(firstTask.id)}>
+                Open this task <ArrowRight size={16} aria-hidden="true" />
+              </button>}
             </>}
             {chapter === 1 && (plan.timeBlocks.length ? <div className="today-guide-list">
               {plan.timeBlocks.slice(0, 3).map(block => <details className="today-guide-detail" key={block.id}>
@@ -177,12 +189,13 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
           </button>
           {!scene && <button type="button" className="today-guide-open" onClick={() => {
             stopFollowingVoice('quiet');
+            focusReadHeading.current = true;
             setChapter(0);
-          }}>Read plan <ArrowRight size={16} aria-hidden="true" /></button>}
-          {onOpenPlan && scene && <button type="button" className="today-guide-open" onClick={openPlan}>Open today’s plan <ArrowRight size={16} aria-hidden="true" /></button>}
+          }}>Read guide <ArrowRight size={16} aria-hidden="true" /></button>}
+          {onOpenPlan && <button type="button" className="today-guide-open" onClick={() => openPlan()}>Open today’s plan <ArrowRight size={16} aria-hidden="true" /></button>}
         </div>
         <p className="today-guide-message" role="status">{playback === 'loading' ? 'Getting the voice ready…'
-          : playback === 'error' ? 'The audio couldn’t play. Try again, or read the plan.' : onOpenPlan ? '' : 'Sample plan'}</p>
+          : playback === 'error' ? 'The audio couldn’t play. Try again, or read the guide.' : onOpenPlan ? '' : 'Sample plan'}</p>
       </div>
 
       {chapter !== null && <div className="today-guide-navigation">

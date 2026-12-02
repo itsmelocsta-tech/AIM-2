@@ -1,6 +1,6 @@
 import { VoiceTextarea, VoiceInput } from '../common/VoiceTextField';
 import { plainPlanLabel } from '../../utils/planLanguage';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Sun,
@@ -28,6 +28,7 @@ import { groundedEveningReflection, morningPlanContext, nextFinisherTask, reconc
 
 interface DailyPlannerProps {
   dailyPlan: DailyPlan;
+  focusTaskId?: string;
   userProfile: UserProfile;
   goals: Goal[];
   onUpdatePlan: (plan: DailyPlan) => void;
@@ -39,6 +40,7 @@ type PlannerHorizon = 'today' | 'weekly' | 'monthly' | 'timeline';
 
 export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   dailyPlan,
+  focusTaskId,
   userProfile,
   goals,
   onUpdatePlan,
@@ -59,6 +61,18 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   // New task input
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const finisherTask = nextFinisherTask(dailyPlan);
+  const priorityHeading = useRef<HTMLHeadingElement | null>(null);
+  const focusedTask = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!focusTaskId) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = focusedTask.current ?? priorityHeading.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusTaskId]);
 
   const saveFinishingSystem = () => {
     const finishingSystem = { driftTrigger: driftTrigger.trim(), protectiveRoutine: protectiveRoutine.trim() };
@@ -515,7 +529,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
             </section>
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-5">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 ref={priorityHeading} tabIndex={-1} className="text-base font-bold text-white flex items-center gap-2">
                   <Zap className="w-4 h-4 text-emerald-400" />
                   <span>Here’s what we’re doing today</span>
                 </h3>
@@ -528,6 +542,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                 {dailyPlan.priorityTasks.map((t) => (
                   <div
                     key={t.id}
+                    ref={t.id === focusTaskId ? focusedTask : undefined}
                     onClick={() => handleToggleTask(t.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -539,7 +554,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                     tabIndex={0}
                     aria-checked={t.completed}
                     aria-label={`${t.task}, ${t.completed ? 'done' : 'not done'}`}
-                    className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
+                    className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 ${
                       t.completed
                         ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
                         : `bg-slate-950 border-slate-800 hover:border-indigo-500/50 ${finisherTask?.id === t.id ? 'ring-1 ring-emerald-500/50' : ''}`

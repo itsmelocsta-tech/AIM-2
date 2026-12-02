@@ -80,6 +80,7 @@ export default function App() {
 
   // Default to calm, conversational home
   const [activeTab, setActiveTab] = useState<string>('home');
+  const [plannerTarget, setPlannerTarget] = useState<{ taskId: string; userId: string; date: string } | null>(null);
 
   // Core Life OS State
   const [userProfile, setUserProfile] = useState<UserProfile>(() => storageService.getProfile());
@@ -479,6 +480,7 @@ export default function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
+    if (currentTab !== 'planner') setPlannerTarget(null);
   }, [currentTab, guideStep]);
 
   const advanceGuide = () => {
@@ -601,6 +603,10 @@ export default function App() {
                 dailyRecommendation={dailyRecommendation}
                 onRefreshRecommendation={handleRefreshRecommendation}
                 onNavigateToTab={setActiveTab}
+                onOpenPlan={taskId => {
+                  setPlannerTarget(taskId ? { taskId, userId: user.uid, date: dailyPlan.date } : null);
+                  setActiveTab('planner');
+                }}
                 onSelectProject={(id) => {
                   setSelectedProjectId(id);
                   setActiveTab('projects');
@@ -685,6 +691,7 @@ export default function App() {
         {isReady && currentTab === 'planner' && (
           <DailyPlannerModule
             dailyPlan={dailyPlan}
+            focusTaskId={plannerTarget && plannerTarget.userId === user?.uid && plannerTarget.date === dailyPlan.date ? plannerTarget.taskId : undefined}
             userProfile={userProfile}
             goals={goals}
             onUpdatePlan={handleUpdateDailyPlan}

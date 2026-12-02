@@ -23,11 +23,11 @@ function DashboardFrame({ preview = false, initialView = 'day', ownerId, availab
   </div>;
 }
 
-export function AimDashboardModule(props: React.ComponentProps<typeof AimHomeModule> & { atmosphereOwnerId: string; availableViews?: string[] }) {
+export function AimDashboardModule(props: React.ComponentProps<typeof AimHomeModule> & { atmosphereOwnerId: string; availableViews?: string[]; onOpenPlan: (taskId?: string) => void }) {
   const total = props.dailyPlan.priorityTasks.length;
   const complete = props.dailyPlan.priorityTasks.filter(task => task.completed).length;
   return <DashboardFrame key={props.atmosphereOwnerId} ownerId={props.atmosphereOwnerId} availableViews={props.availableViews}
-    dayHero={<TodayGuide key={props.dailyPlan.date} plan={props.dailyPlan} onOpenPlan={() => props.onNavigateToTab('planner')} />}>
+    dayHero={<TodayGuide key={props.dailyPlan.date} plan={props.dailyPlan} onOpenPlan={props.onOpenPlan} />}>
     <details className="today-guide-disclosure">
       <summary>More from Today <ChevronDown size={18} aria-hidden="true" /></summary>
       <div className="crystal-day-summary" aria-label="Your saved day">

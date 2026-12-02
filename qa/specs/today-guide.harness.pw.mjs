@@ -7,7 +7,8 @@ test('Today shows the saved next action and lets the user explore the whole plan
   expect(await page.locator('.aim-fractal-shell').evaluate(shell => getComputedStyle(shell, '::before').backgroundImage)).toContain('aim-today-fractal.jpg');
   const guide = page.getByRole('region', { name: 'Today’s plan guide' });
   await expect(guide.getByRole('heading', { level: 1 })).toHaveCount(0);
-  await guide.getByRole('button', { name: 'Read plan' }).click();
+  await guide.getByRole('button', { name: 'Read guide' }).click();
+  await expect(guide.getByRole('heading', { level: 1 })).toBeFocused();
   await expect(guide.getByRole('heading', { name: /Your next move,.*in focus\./ })).toBeVisible();
   await expect(guide.getByRole('heading', { name: 'Draft the opening page' })).toBeVisible();
   await expect(guide.locator('h1 > span')).toHaveCSS('animation-name', 'none');
@@ -24,10 +25,30 @@ test('Today shows the saved next action and lets the user explore the whole plan
   await guide.getByRole('button', { name: 'Open today’s plan' }).click();
   await expect(page.getByLabel('Navigation destination')).toHaveText('planner');
   await page.getByRole('button', { name: 'Complete fixture task' }).click();
+  await page.getByRole('button', { name: 'Back to Today' }).click();
+  await guide.getByRole('button', { name: 'Read guide' }).click();
+  await guide.getByRole('button', { name: 'Priorities' }).click();
   await expect(guide.getByText('2 of 2 complete')).toBeVisible();
   await guide.getByRole('button', { name: 'Focus' }).click();
   await expect(guide.getByRole('heading', { name: 'You finished today’s priorities.' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Today opens the full plan immediately and takes the keyboard to the exact next task', async ({ page }, testInfo) => {
+  await page.goto('/qa/dashboard-harness/');
+  const guide = page.getByRole('region', { name: 'Today’s plan guide' });
+  await guide.getByRole('button', { name: 'Open today’s plan' }).click();
+  await expect(page.getByRole('heading', { name: 'Your daily plan' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Today' }).click();
+  await guide.getByRole('button', { name: 'Read guide' }).click();
+  await testInfo.attach('today-open-this-task.png', { body: await guide.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
+  await guide.getByRole('button', { name: 'Open this task' }).focus();
+  await page.keyboard.press('Enter');
+  const task = page.getByRole('checkbox', { name: 'Draft the opening page, not done', exact: true });
+  await expect(task).toBeFocused();
+  await expect(task).toBeInViewport();
+  await expect(task).toHaveAttribute('aria-checked', 'false');
+  await testInfo.attach('planner-focused-task.png', { body: await task.screenshot(), contentType: 'image/png' });
 });
 
 test('the real audio starts the motion and advances chapters only while playing', async ({ page }) => {
@@ -69,6 +90,6 @@ test('the plan can be read when the narration file fails', async ({ page }) => {
   const guide = page.getByRole('region', { name: 'Today’s plan guide' });
   await guide.getByRole('button', { name: 'Start narrated plan' }).click();
   await expect(guide.getByRole('button', { name: 'Try voice again' })).toBeVisible();
-  await guide.getByRole('button', { name: 'Read plan' }).click();
+  await guide.getByRole('button', { name: 'Read guide' }).click();
   await expect(guide.getByRole('heading', { name: 'Draft the opening page' })).toBeVisible();
 });
