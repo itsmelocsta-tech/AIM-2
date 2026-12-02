@@ -85,14 +85,16 @@ test('server rejects invalid settings while private AIM routes stay authenticate
 test('My day renders supplied saved state, updates counts and preserves planner navigation', async ({ page }) => {
   test.skip(Boolean(process.env.AIM_PREVIEW_URL), 'Component fixture is local only; no deployed account PASS is claimed.');
   await page.goto('/qa/dashboard-harness/');
+  await page.getByText('More from Today', { exact: true }).click();
   const summary = page.getByLabel('Your saved day');
   await expect(summary).toContainText('1 / 2 complete');
   await page.getByRole('button', { name: 'Complete fixture task' }).click();
   await expect(summary).toContainText('2 / 2 complete');
-  await summary.getByRole('button', { name: 'Open today’s plan' }).click();
+  await page.getByRole('button', { name: 'Open today’s plan' }).click();
   await expect(page.getByLabel('Navigation destination')).toHaveText('planner');
   await page.getByRole('button', { name: 'Crystal Lab', exact: true }).click();
   await expect(page.getByTestId('energy-check')).toBeVisible();
   await page.getByRole('button', { name: 'My day', exact: true }).click();
+  await page.getByText('More from Today', { exact: true }).click();
   await expect(summary).toContainText('2 / 2 complete');
 });

@@ -53,3 +53,25 @@ test('deployed API is healthy and rejects unauthenticated Premium operations', a
     expect(response.status(), `${route} must require Firebase authentication`).toBe(401);
   }
 });
+
+test('deployed Today sample reveals the artwork and interactive chapters on phone and desktop', async ({ page }, testInfo) => {
+  await page.goto('/dashboard-preview?view=today');
+  const guide = page.getByRole('region', { name: 'Today’s plan guide' });
+  await expect(guide.getByRole('heading', { name: /Your next move/ })).toBeVisible();
+  await expect(guide.getByText('Sample plan', { exact: false })).toBeVisible();
+  const art = await page.request.get('/brand/aim-today-fractal.jpg');
+  expect(art.ok()).toBe(true);
+  expect(art.headers()['content-type']).toContain('image/jpeg');
+  await guide.screenshot({ path: testInfo.outputPath('today-phone.png'), animations: 'disabled' });
+  await guide.getByText('How to start').click();
+  await expect(guide.getByText(/Make three quick thumbnails/)).toBeVisible();
+  await guide.getByRole('button', { name: 'Your time' }).click();
+  await expect(guide.getByText('Quiet sketch time')).toBeVisible();
+  await guide.getByRole('button', { name: 'Priorities' }).click();
+  await expect(guide.getByText('1 of 2 complete')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await guide.getByRole('button', { name: 'Focus' }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await guide.screenshot({ path: testInfo.outputPath('today-desktop.png'), animations: 'disabled' });
+});
