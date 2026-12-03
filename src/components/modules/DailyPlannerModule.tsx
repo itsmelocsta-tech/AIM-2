@@ -61,6 +61,11 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   // New task input
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const finisherTask = nextFinisherTask(dailyPlan);
+  const direction = {
+    desiredIdentity: userProfile.desiredIdentity,
+    coreMission: userProfile.coreMission,
+    primaryObstacle: userProfile.primaryObstacle,
+  };
   const priorityHeading = useRef<HTMLHeadingElement | null>(null);
   const focusedTask = useRef<HTMLDivElement | null>(null);
 
@@ -134,6 +139,8 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
         availableHours,
         goals: activeGoalTitles,
         dayNotes: morningPlanContext(morningNotes, driftTrigger, protectiveRoutine),
+        userProfile: direction,
+        completedPriorities: dailyPlan.priorityTasks.filter(task => task.completed).map(task => task.task),
       });
 
       if (planData) {
@@ -200,8 +207,10 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
         type: 'evening',
         energyLevel,
         availableHours,
-        goals: goals.map((g) => g.title),
+        goals: goals.filter(goal => goal.status !== 'completed').map(goal => goal.title),
         dayNotes: combinedNotes,
+        userProfile: direction,
+        completedPriorities: completed,
       });
 
       if (reviewData) {

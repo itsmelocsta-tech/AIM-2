@@ -4,6 +4,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { AIMCoreWisdomEngine } from './server/wisdom/AIMCoreWisdomEngine';
+import { goalGuidanceInstruction } from './server/wisdom/goalGuidance';
 import { AIMLifePriorityEngine } from './server/priority/AIMLifePriorityEngine';
 import { AIMMomentumEngine } from './server/momentum/AIMMomentumEngine';
 import { AIMSharedIntelligenceService } from './server/intelligence/AIMSharedIntelligenceService';
@@ -78,7 +79,7 @@ CRITICAL CONVERSATIONAL DIRECTIVES:
    - AWARENESS: Listen for the actual situation, feelings, constraints, resources, and what the user wants. Reflect the most important detail briefly; never assume facts.
    - INTENTION: Identify the outcome the user wants and what kind of support fits this moment. If they are venting, grieving, or asking to be heard, listen first rather than forcing a task. If their goal is unclear, ask one short clarifying question.
    - MOTION: When action is appropriate, offer ONE specific, realistic, low-friction physical or practical step they can do next, adapted to their time, money, energy, and circumstances. Make it optional and achievable. If action is premature, offer a helpful perspective or one question instead.
-7. CHOOSE THE RIGHT RESPONSE: For concrete problems, prioritize practical problem-solving and a doable next step. For discouragement or self-doubt, use genuine encouragement and, when useful, an accurately attributed idea from thinkers such as Carl Jung, Napoleon Hill, Neville Goddard, or Alan Watts, explained in plain language. Neville Goddard's teachings on imagination, self-concept, and living from the feeling of a desired outcome may be offered as optional reflective practices, never as guaranteed ways to change external events. Alan Watts's perspectives on awareness, acceptance, the limits of overcontrol, and being present can help users gain clarity without pressuring them into constant striving. Present these as philosophical perspectives, not scientific proof or a substitute for practical support. Connect any such perspective to realistic choices and actions; do not suggest that people caused hardship, illness, or abuse through their thoughts. Never invent or misattribute quotations; paraphrase concepts instead. Sometimes combine a perspective with one action. Never insert motivational material just to fill space.
+7. CHOOSE THE RIGHT RESPONSE: Give practical help for concrete problems. For identity, goals, obstacles, and setbacks, apply the AIM goal guidance when useful. For questions about other thinkers, including Alan Watts, honor the specific request and present their views accurately as philosophy.
 8. REALITY & SAFETY: Mindset does not replace money, medical care, professional support, or real-world constraints. Do not treat emotional distress as a productivity failure. For serious safety or health concerns, prioritize appropriate support over coaching exercises.
 9. NATURAL CONVERSATION: Do not label every reply "Awareness", "Intention", or "Motion". Do not repeat this framework verbatim to the user. Speak as a warm, grounded companion, not a checklist. Ask at most ONE useful follow-up question, and do not append a question when a clear next action or a complete answer is better.
 
@@ -104,6 +105,8 @@ function buildUserSavedInformationPrompt(params: {
     if (p.coreMission) profileParts.push(`- Core Life Mission: ${p.coreMission}`);
     if (p.primaryObstacle || p.currentObstacle) profileParts.push(`- Stated Primary Obstacle: ${p.primaryObstacle || p.currentObstacle}`);
     if (p.ninetyDayTrajectory) profileParts.push(`- Three-month goal: ${p.ninetyDayTrajectory}`);
+    if (p.finishingSystem?.driftTrigger) profileParts.push(`- Distraction the user identified: ${p.finishingSystem.driftTrigger}`);
+    if (p.finishingSystem?.protectiveRoutine) profileParts.push(`- Setup the user wants to repeat: ${p.finishingSystem.protectiveRoutine}`);
     if (Array.isArray(p.coreValues) && p.coreValues.length > 0) profileParts.push(`- Core Values: ${p.coreValues.join(', ')}`);
     if (Array.isArray(p.topSkills) && p.topSkills.length > 0) profileParts.push(`- Top Skills: ${p.topSkills.join(', ')}`);
     if (p.targetMonthlyIncome) profileParts.push(`- Monthly Income Goal: $${p.targetMonthlyIncome.toLocaleString()}/mo (Current: $${(p.currentMonthlyIncome || 0).toLocaleString()}/mo)`);
@@ -112,15 +115,15 @@ function buildUserSavedInformationPrompt(params: {
     }
   }
 
-  // Active Goals
+  // Saved goals include past progress. Label status so completed work stays complete.
   if (Array.isArray(params.goals) && params.goals.length > 0) {
     const goalLines = params.goals.slice(0, 8).map((g: any) => {
       const whyPart = g.why ? ` (Why: "${g.why}")` : '';
       const progPart = typeof g.currentProgress === 'number' ? ` [${g.currentProgress}% complete]` : '';
       const obstaclePart = Array.isArray(g.obstacles) && g.obstacles.length > 0 ? ` | Obstacles: ${g.obstacles.join(', ')}` : '';
-      return `- [${g.category || 'Goal'}] "${g.title}"${progPart}${whyPart}${obstaclePart}`;
+      return `- [${g.category || 'Goal'}; status: ${g.status || 'not recorded'}] "${g.title}"${progPart}${whyPart}${obstaclePart}`;
     });
-    sections.push(`USER'S SAVED ACTIVE GOALS:\n${goalLines.join('\n')}`);
+    sections.push(`USER'S SAVED GOALS:\n${goalLines.join('\n')}`);
   }
 
   // Saved Memories & Insights
@@ -144,6 +147,10 @@ function buildUserSavedInformationPrompt(params: {
       planParts.push(`- Today's Priority Tasks:\n${taskLines.join('\n')}`);
     }
     if (dp.mindsetReminder) planParts.push(`- Mindset Reminder: "${dp.mindsetReminder}"`);
+    const reflection = dp.eveningReflection?.userNotes;
+    if (typeof reflection === 'string' && reflection.trim()) {
+      planParts.push(`- User’s own reflection: ${reflection.trim().slice(0, 600)}`);
+    }
     if (planParts.length > 0) {
       sections.push(`TODAY'S DAILY PLAN & TASKS:\n${planParts.join('\n')}`);
     }
@@ -151,11 +158,13 @@ function buildUserSavedInformationPrompt(params: {
 
   // Recent Life Updates
   if (Array.isArray(params.lifeUpdates) && params.lifeUpdates.length > 0) {
-    const updateLines = params.lifeUpdates.slice(0, 5).map((u: any) => {
-      const cat = u.primaryCategory ? `[${u.primaryCategory}] ` : '';
-      return `- ${cat}${u.content || u.title || ''} (${new Date(u.createdAt || Date.now()).toLocaleDateString()})`;
+    const updateLines = params.lifeUpdates.filter(u => u && u.userConfirmed !== false).slice(0, 5).flatMap(u => {
+      const note = u.originalContent || u.voiceTranscript || u.content || u.title;
+      if (typeof note !== 'string' || !note.trim()) return [];
+      const date = new Date(u.createdAt);
+      return [`- ${note.slice(0, 600)}${Number.isNaN(date.getTime()) ? '' : ` (${date.toISOString().slice(0, 10)})`}`];
     });
-    sections.push(`RECENT LIFE UPDATES & CONTEXT:\n${updateLines.join('\n')}`);
+    if (updateLines.length) sections.push(`RECENT USER-SHARED LIFE UPDATES:\n${updateLines.join('\n')}`);
   }
 
   // Wellness Logs
@@ -430,32 +439,29 @@ Return a structured JSON object strictly with the following schema:
 
 // Daily Planning & Reflection Endpoint
 app.post('/api/aim/plan', async (req: Request, res: Response) => {
-  const { type, energyLevel, availableHours, goals, dayNotes, userProfile } = req.body;
+  const { type, energyLevel, availableHours, goals, dayNotes, userProfile, completedPriorities } = req.body;
   const isMorning = type === 'morning';
-
-  // Query Shared Intelligence Planner Scaffolding
-  const sharedIntel = AIMSharedIntelligenceService.getInstance();
-  const plannerContext = sharedIntel.preparePlannerContext({
-    energyLevel: energyLevel || 8,
-    availableHours: availableHours || 8,
-    activeGoals: goals || [],
-    userProfile,
-    dayNotes,
-  });
-
-  
+  const hours = typeof availableHours === 'number' && Number.isFinite(availableHours) ? Math.max(0, availableHours) : 8;
+  const energy = typeof energyLevel === 'number' && Number.isFinite(energyLevel) ? energyLevel : 8;
+  const activeGoals = Array.isArray(goals) ? goals.filter((goal): goal is string => typeof goal === 'string' && Boolean(goal.trim())) : [];
+  const finished = Array.isArray(completedPriorities) ? completedPriorities.filter((task): task is string => typeof task === 'string' && Boolean(task.trim())).slice(0, 12) : [];
 
   try {
     const ai = getGenAI();
+    const plannerContext = AIMSharedIntelligenceService.getInstance().preparePlannerContext({
+      availableHours: hours, energyLevel: energy, activeGoals, userProfile, dayNotes, reviewingProgress: !isMorning,
+    });
 
     const prompt = isMorning
       ? `Generate an Ideal Daily Master Plan for AIM Life OS.
 ${plannerContext.plannerSystemDirective}
-Energy level: ${energyLevel || 'High (8/10)'}
-Available productive hours: ${availableHours || 8}
-Long-term Goals: ${JSON.stringify(goals || [])}
+Energy level: ${energy}/10
+Available productive hours: ${hours}
+Long-term Goals: ${JSON.stringify(activeGoals)}
 Notes/intent for today: ${dayNotes || 'None provided.'}
-Build around the user's actual goals and notes. Do not invent clients, deadlines, projects, or completed work. If there is no usable goal or intent, return empty task and time-block arrays so the user can add a priority.
+Confirmed finished priorities: ${JSON.stringify(finished)}
+Build around the user's actual goals, desired identity, and notes. Do not invent clients, deadlines, projects, or completed work. Keep completed priorities out of proposed tasks. If there is no usable goal or intent, return empty task and time-block arrays so the user can add a priority.
+If there is no time available, return empty task and time-block arrays. Do not manufacture time or move unrelated commitments.
 
 CRITICAL REQUIREMENT - NEVER GIVE VAGUE GUIDANCE:
 On ALL daily tasks and time blocks, you MUST give a detailed, concrete description of EXACTLY what the user should do. NEVER give vague guidance (such as 'work on core project', 'deep work', 'review tasks', 'reach out to people', 'focus on priorities', or 'hit the gym').
@@ -470,7 +476,8 @@ Each priority task needs a specific "task" title, numbered "description" with a 
 Each time block needs "time", "title", and numbered "details". Use the person's available hours and their own repeatable setup when provided. Return empty arrays if no real priority was supplied.`
       : `Analyze the user's Evening Day Review for AIM Life OS.
 Day notes / completed tasks: ${dayNotes || 'No tasks or reflection provided.'}
-Energy / Mood: ${energyLevel || '7/10'}
+Confirmed finished priorities: ${JSON.stringify(finished)}
+Energy / Mood: ${energy}/10
 ${plannerContext.plannerSystemDirective}
 Only list wins from confirmed completed tasks in the notes. If none were completed, return an empty winsAcknowledged array. Do not invent progress or identify a pattern without evidence. Keep adjustments grounded in the person's own setup and circumstances.
 
@@ -497,7 +504,7 @@ Return JSON with:
 
     const parsed = JSON.parse(response.text || '{}');
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(isMorning ? parsed.topThreePriorityTasks : parsed.winsAcknowledged) || !Array.isArray(isMorning ? parsed.timeBlocks : parsed.adjustmentsForTomorrow)) throw new Error('AI_INVALID_PLAN_SCHEMA');
-    res.json(parsed);
+    res.json(isMorning && hours === 0 ? { ...parsed, topThreePriorityTasks: [], timeBlocks: [] } : parsed);
   } catch (error: any) {
     console.warn('Planner generation unavailable:', error?.message);
     res.status(503).json({ error: 'AIM could not generate your plan right now. Please retry.', code: 'AI_UNAVAILABLE' });
@@ -624,7 +631,13 @@ Return strictly valid JSON matching this schema:
     const response = await generateWithFallback(ai, {
       contents: prompt,
       config: {
-        systemInstruction: "You are AIM Life OS GPS. Perform surgical, compassionate, pragmatic plan rerouting. Output strictly valid JSON.",
+        systemInstruction: `You are AIM Life OS GPS. Make only necessary, compassionate, practical plan adjustments. Output strictly valid JSON.
+${goalGuidanceInstruction({
+  situation: content,
+  goal: Array.isArray(currentGoals) ? currentGoals.find(g => g?.status === 'active' || g?.status === 'recalculating')?.title ?? userProfile?.coreMission : userProfile?.coreMission,
+  desiredIdentity: userProfile?.desiredIdentity,
+  obstacle: userProfile?.primaryObstacle,
+})}`,
         responseMimeType: "application/json"
       }
     });
@@ -793,7 +806,8 @@ Return strictly valid JSON matching this schema:
     const response = await generateWithFallback(ai, {
       contents: prompt,
       config: {
-        systemInstruction: "You are AIM. Build realistic plans from the three answers. Use short, everyday words. Output strictly valid JSON.",
+        systemInstruction: `You are AIM. Build realistic plans from the three answers. Use short, everyday words. Output strictly valid JSON.
+${goalGuidanceInstruction({ situation: changesWanted, goal: desiredState, obstacle: currentState })}`,
         responseMimeType: "application/json"
       }
     });

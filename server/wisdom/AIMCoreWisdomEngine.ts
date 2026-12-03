@@ -52,7 +52,8 @@ export class AIMCoreWisdomEngine {
    */
   public synthesizeWisdom(context: WisdomQueryContext): WisdomSynthesisResult {
     const relevantSnippets: KnowledgeSnippet[] = [];
-    const query = `${context.userSituation} ${context.currentObstacle || ''} ${context.categoryOfProblem || ''} ${context.recentFreeTalkSnippet || ''}`;
+    const priorities = Array.isArray(context.currentPriorities) ? context.currentPriorities.slice(0, 5).join(' ') : '';
+    const query = `${context.userSituation} ${context.currentObstacle || ''} ${context.categoryOfProblem || ''} ${context.recentFreeTalkSnippet || ''} ${context.desiredIdentity || ''} ${context.coreMission || ''} ${priorities}`;
 
     // Query domain providers based on context keywords and orb specialty
     const domainScores: Record<WisdomDomain, number> = {
@@ -75,7 +76,6 @@ export class AIMCoreWisdomEngine {
     } else if (context.requestingOrb === 'motivation') {
       domainScores.psychology_behavior += 3;
       domainScores.human_biology += 2;
-      domainScores.physics_quantum += 1;
     } else if (context.requestingOrb === 'spiritual') {
       domainScores.spirituality_consciousness += 3;
       domainScores.biblical_hebrew += 2;
@@ -111,7 +111,7 @@ export class AIMCoreWisdomEngine {
       domainScores.ancient_cosmology_alternative += 2;
       domainScores.comparative_mythology += 2;
     }
-    if (qLower.includes('quantum') || qLower.includes('entropy') || qLower.includes('physics') || qLower.includes('energy')) {
+    if (qLower.includes('quantum') || qLower.includes('entropy') || qLower.includes('physics')) {
       domainScores.physics_quantum += 3;
     }
 
@@ -166,12 +166,12 @@ export class AIMCoreWisdomEngine {
 
     // Biological baseline assessment
     if (context.userEnergyLevel !== undefined && context.userEnergyLevel <= 4) {
-      biologicalFactors.push('Low physiological energy baseline (nervous system fatigue / prefrontal exhaustion)');
+      biologicalFactors.push('The user reported low energy');
       humanNeeds.push('Somatic recovery & autonomic down-regulation');
       riskFactors.push('High vulnerability to cognitive overwhelm or emotional reactivity if overloaded');
       practicalImplications.push('Shrink immediate tasks to ultra-low cognitive load micro-actions');
-    } else {
-      biologicalFactors.push('Sufficient physiological energy for focused deep-work execution');
+    } else if (context.userEnergyLevel !== undefined) {
+      biologicalFactors.push('The user reported enough energy to consider a manageable task');
       humanNeeds.push('Compounding execution & momentum maintenance');
     }
 
@@ -198,10 +198,8 @@ export class AIMCoreWisdomEngine {
     }
 
     // Determine overall evidence confidence
-    let confidence: EvidenceConfidence = 'ESTABLISHED';
-    if (relevantSnippets.some((s) => s.evidenceConfidence === 'SPECULATIVE')) {
-      confidence = 'INTERPRETIVE';
-    }
+    const confidence: EvidenceConfidence = relevantSnippets.length && relevantSnippets.every(s => s.evidenceConfidence === 'ESTABLISHED')
+      ? 'ESTABLISHED' : 'INTERPRETIVE';
 
     // Actionable human guidance extraction (Clear human guidance out)
     const primaryShift =
@@ -210,9 +208,9 @@ export class AIMCoreWisdomEngine {
         : 'Start with one small thing you can do.';
 
     const groundedActionAdvice =
-      context.userEnergyLevel && context.userEnergyLevel <= 4
+      context.userEnergyLevel !== undefined && context.userEnergyLevel <= 4
         ? 'Rest before taking on work that needs focus.'
-        : 'Pick your most important task and work on it for 25 minutes.';
+        : 'Choose the most useful task and a short amount of time you can actually spare.';
 
     const recommendedReflectionQuestion =
       context.requestingOrb === 'spiritual'
