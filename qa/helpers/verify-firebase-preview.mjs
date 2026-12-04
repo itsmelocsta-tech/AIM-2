@@ -17,12 +17,14 @@ export async function getFirebasePreviewConfig() {
   }
   const env = process.env;
   const configuredTarget = resolveFirebaseTarget(env);
-  if (health?.firebaseProjectId === configuredTarget.projectId) return configuredTarget;
+  if (env.VITE_AIM_FIREBASE_ENVIRONMENT?.trim() === 'staging' && health?.firebaseProjectId === configuredTarget.projectId) {
+    return configuredTarget;
+  }
   if (!env.VITE_AIM_FIREBASE_ENVIRONMENT?.trim() && health?.firebaseProjectId === staging.projectId) {
     return resolveFirebaseTarget({
       VITE_AIM_FIREBASE_ENVIRONMENT: 'staging',
       VITE_AIM_FIREBASE_CONFIG: JSON.stringify(staging),
     });
   }
-  throw new Error('BLOCKED: Firebase configuration does not match the protected preview.');
+  throw new Error('BLOCKED: the protected preview must use the configured staging Firebase project for disposable accounts.');
 }

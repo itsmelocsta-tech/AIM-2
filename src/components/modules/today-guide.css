@@ -1,0 +1,199 @@
+.today-guide {
+  --today-ink: var(--aim-ink);
+  --today-muted: #d2c3de;
+  --today-gold: var(--aim-gold);
+  --today-edge: #68507c;
+  color: var(--today-ink);
+}
+
+.today-guide-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 426px;
+  padding: 26px clamp(22px, 5vw, 62px) 20px;
+  border: 1px solid var(--today-edge);
+  border-radius: 26px 26px 0 0;
+  background: #170e22;
+  box-shadow: 0 32px 80px #06040c55;
+}
+
+.today-guide-stage::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background: #170e22 var(--aim-fractal-art) 72% 51% / cover no-repeat;
+  opacity: .78;
+}
+
+.today-guide-stage::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #160e21 0%, #190f24ed 32%, #170e2252 79%),
+    linear-gradient(0deg, #160d22 0%, transparent 36%);
+  pointer-events: none;
+}
+
+.today-guide-stage[data-intro='true'] {
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(370px, 44vw, 500px);
+  border-radius: 26px;
+}
+.today-guide-stage[data-intro='true']::after {
+  background: linear-gradient(0deg, #160d22 0%, #160d2288 20%, transparent 52%);
+}
+.today-guide-stage[data-intro='true'] .today-guide-actions { margin-top: auto; }
+.today-guide-stage[data-paused='true'] .today-guide-scene * { animation-play-state: paused; }
+
+.today-guide-topline, .today-guide-topline > span, .today-guide-actions,
+.today-guide-card-label, .today-guide-estimate, .today-guide-navigation, .today-guide-chapters,
+.today-guide-paging { display: flex; align-items: center; }
+
+.today-guide-topline { justify-content: space-between; gap: 16px; }
+.today-guide-topline > span { gap: 8px; color: var(--today-gold); font-size: .8rem; font-weight: 650; }
+.today-guide-topline time { margin-left: 4px; padding-left: 12px; border-left: 1px solid var(--today-edge); color: var(--today-muted); font-weight: 400; }
+.today-guide-topline img { width: 52px; height: 52px; }
+
+.today-guide-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 6vw, 90px);
+  min-height: 238px;
+  padding: 18px 0 24px;
+  perspective: 900px;
+}
+
+.today-guide-heading h1 {
+  font: 400 clamp(2.8rem, 6.3vw, 5.4rem)/.98 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.06em;
+  overflow-wrap: anywhere;
+}
+
+.today-guide-heading h1 > * { display: block; }
+.today-guide-heading h1 > span { animation: today-write .68s cubic-bezier(.2, .7, .2, 1) both; }
+.today-guide-heading h1 em { color: var(--aim-lilac); font-weight: 400; animation: today-write .64s .15s cubic-bezier(.2, .7, .2, 1) both; }
+.today-guide-heading p { margin-top: 18px; color: var(--today-muted); font-size: clamp(.88rem, 2vw, 1.04rem); animation: today-rise .45s .27s ease-out both; }
+
+.today-guide-card {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 26px);
+  border: 1px solid #8f739d;
+  border-radius: 19px;
+  background: linear-gradient(145deg, #2a1d38f5, #1f172cf0);
+  box-shadow: 0 18px 42px #0906127a;
+  overflow-wrap: anywhere;
+  transform-origin: 50% 100%;
+  animation: today-rise .55s .12s cubic-bezier(.2, .68, .25, 1) both;
+}
+
+.today-guide-scene[data-opening='true'] .today-guide-card { animation-name: today-card-in; animation-delay: .3s; }
+.today-guide-card-label { gap: 8px; margin-bottom: 11px; color: var(--today-gold); font-size: .79rem; font-weight: 650; }
+.today-guide-card h2 { margin: 0 0 9px; color: var(--today-ink); font-size: clamp(1.18rem, 2.8vw, 1.66rem); font-weight: 620; line-height: 1.23; }
+.today-guide-card p { color: var(--today-muted); font-size: .94rem; line-height: 1.65; }
+.today-guide-estimate { gap: 7px; }
+.today-guide-card-label svg, .today-guide-estimate svg { flex: none; }
+
+.today-guide-list { display: grid; }
+.today-guide-detail { min-width: 0; margin-top: 6px; border-top: 1px solid #735983; }
+.today-guide-detail summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-size: .94rem;
+  font-weight: 600;
+}
+.today-guide-detail summary::-webkit-details-marker { display: none; }
+.today-guide-detail summary > svg { flex: none; }
+.today-guide-detail[open] summary > svg { transform: rotate(180deg); }
+.today-guide-detail summary span { display: flex; align-items: center; gap: 8px; }
+.today-guide-detail summary span svg { flex: none; color: #abd8c1; }
+.today-guide-detail summary small { color: var(--today-gold); font-size: .72rem; font-weight: 500; }
+.today-guide-detail p { padding: 0 0 8px; white-space: pre-line; }
+
+.today-guide-actions { gap: 10px 18px; flex-wrap: wrap; }
+.today-guide button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-weight: 650;
+  font-size: .86rem;
+}
+.today-guide .today-guide-listen { padding: 0 16px; color: #21112d; background: var(--aim-lilac); }
+.today-guide .today-guide-listen:hover { background: #f0dcff; }
+.today-guide .today-guide-task-link { margin-top: 11px; padding: 0 13px; border-color: #9f7ab5; background: #402952; color: var(--today-ink); }
+.today-guide .today-guide-task-link:hover { background: #513663; }
+.today-guide .today-guide-open { padding: 0 11px; color: var(--today-ink); }
+.today-guide .today-guide-open:hover, .today-guide-paging button:hover, .today-guide-chapters button:hover { background: #422851; }
+.today-guide-message { margin-top: 7px; min-height: 1.12rem; font-size: .77rem; color: var(--today-gold); }
+
+.today-guide-navigation {
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px clamp(12px, 5vw, 62px);
+  background: #20162e;
+  border: 1px solid var(--today-edge);
+  border-top: 0;
+  border-radius: 0 0 22px 22px;
+}
+.today-guide-chapters, .today-guide-paging { gap: 5px; }
+.today-guide-chapters button, .today-guide-paging button { padding: 0 12px; color: var(--today-muted); }
+.today-guide-chapters button[aria-pressed='true'] { color: var(--today-ink); background: #402952; border-color: #9870b2; }
+.today-guide-paging button { min-width: 44px; }
+.today-guide :where(button, summary):focus-visible, .today-guide-disclosure > summary:focus-visible { outline: 2px solid #f4d2ac; outline-offset: 3px; }
+
+.today-guide-disclosure { margin-top: 16px; border-top: 1px solid #443455; }
+.today-guide-disclosure > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; color: #ded0ef; font-size: .875rem; list-style: none; }
+.today-guide-disclosure > summary::-webkit-details-marker { display: none; }
+.today-guide-disclosure[open] > summary svg { transform: rotate(180deg); }
+
+@keyframes today-write {
+  from { clip-path: inset(-.18em 100% -.18em 0); opacity: 0; }
+  to { clip-path: inset(-.18em -5% -.18em 0); opacity: 1; }
+}
+@keyframes today-rise {
+  from { opacity: 0; transform: translateY(18px) rotateX(-9deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes today-card-in {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 680px) {
+  .today-guide-stage { min-height: 0; padding-top: 14px; }
+  .today-guide-stage::before { background-position: 70% 34%; opacity: .74; }
+  .today-guide-stage::after { background: linear-gradient(90deg, #160e21f0, #190e236e), linear-gradient(0deg, #160d22, transparent 65%); }
+  .today-guide-scene { grid-template-columns: 1fr; gap: 24px; padding-top: 20px; }
+  .today-guide-topline img { width: 44px; height: 44px; }
+  .today-guide-heading p { margin-top: 14px; }
+  .today-guide-actions { column-gap: 8px; }
+  .today-guide .today-guide-open { padding-inline: 5px; }
+  .today-guide-navigation { flex-wrap: wrap; }
+  .today-guide-chapters { flex: 1; flex-wrap: wrap; }
+  .today-guide-chapters button { padding: 0 8px; font-size: .8rem; }
+  .today-guide-paging { margin-left: auto; }
+}
+
+@media (max-width: 430px) {
+  .today-guide-paging { gap: 0; }
+  .today-guide-paging button { padding-inline: 8px; }
+  .today-guide-paging button span { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .today-guide *, .today-guide *::before, .today-guide *::after { animation: none !important; transition: none !important; }
+}

@@ -35,7 +35,7 @@ export const AIM_CATEGORIES: AIMCategory[] = [
   'Assets',
 ];
 
-export type ContextualSpace = 'scanner' | 'projects' | 'goals' | 'memory' | 'history' | 'wellness' | 'relationships' | 'motivation' | 'spiritual' | 'atmosphere' | 'crystal-lab';
+export type ContextualSpace = 'scanner' | 'projects' | 'goals' | 'memory' | 'history' | 'wellness' | 'relationships' | 'motivation' | 'spiritual' | 'atmosphere';
 
 export interface UserProfile {
   id?: string;

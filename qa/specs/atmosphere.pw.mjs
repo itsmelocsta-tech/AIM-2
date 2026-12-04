@@ -57,7 +57,7 @@ test('motion respects accessibility and sound requires an explicit click', async
   await expect(page.getByTestId('atmosphere-scene')).toHaveAttribute('data-motion', 'still');
   await page.getByRole('button', { name: 'Start sound', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Stop sound', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Crystal Lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Today preview', exact: true }).click();
   await page.getByRole('button', { name: 'Atmosphere', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Start sound', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });

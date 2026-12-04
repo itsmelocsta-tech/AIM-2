@@ -1,23 +1,16 @@
 import { VoiceTextarea } from '../common/VoiceTextField';
 import { authenticatedFetch, AuthenticationError } from '../../services/authenticatedFetch';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Send,
   AlertTriangle,
   CheckCircle2,
-  HelpCircle,
-  Clock,
   Sparkles,
-  Layers,
-  ArrowRight,
-  ShieldAlert,
-  RotateCcw,
 } from 'lucide-react';
 import {
   PersonalOperatingContext,
   AIMProject,
-  CheckInConflictResult,
-  ProposedProjectUpdate,
+  CheckInParseResult,
 } from '../../types';
 import { aimContextService } from '../../services/aimContextService';
 
@@ -42,7 +35,13 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
 }) => {
   const [inputText, setInputText] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [parsedResult, setParsedResult] = useState<CheckInConflictResult | null>(null);
+  const [parsedResult, setParsedResult] = useState<CheckInParseResult | null>(null);
+  const updateField = useRef<HTMLTextAreaElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (parsedResult) reviewHeading.current?.focus();
+  }, [parsedResult]);
 
   // Quick Action Chips
   const quickActions = [
@@ -58,11 +57,17 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
 
   const handleChipClick = (chipPrompt: string) => {
     setInputText((prev) => (prev ? prev + ' ' + chipPrompt : chipPrompt));
+    handleEdit();
+  };
+
+  const handleEdit = () => {
+    setParsedResult(null);
+    updateField.current?.focus();
   };
 
   const handleAnalyzeCheckIn = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!inputText.trim()) return;
+    if (isAnalyzing || parsedResult || !inputText.trim()) return;
     onUserMention?.(inputText);
 
     setIsAnalyzing(true);
@@ -85,8 +90,11 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
           const srv = await res.json();
           if (srv.hasConflict || srv.detectedProjectChanges?.length > 0) {
             localResult.hasConflict = Boolean(localResult.hasConflict || srv.hasConflict);
-            if (srv.conflicts && Array.isArray(srv.conflicts)) {
-              localResult.conflicts = [...(localResult.conflicts || []), ...srv.conflicts];
+            if (Array.isArray(srv.conflicts)) {
+              const serverConflicts = srv.conflicts
+                .filter((conflict: unknown): conflict is string => typeof conflict === 'string')
+                .map((contradiction: string) => ({ contradiction, confirmedFact: contradiction }));
+              localResult.conflicts = [...(localResult.conflicts || []), ...serverConflicts];
             }
             localResult.userConfirmationRequired = true;
           }
@@ -107,7 +115,7 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
 
     // Apply project changes
     let updatedProjects = [...projects];
-    if (parsedResult.detectedProjectChanges.length > 0) {
+    if (parsedResult.detectedProjectChanges?.length) {
       for (const change of parsedResult.detectedProjectChanges) {
         updatedProjects = updatedProjects.map((p) => {
           if (p.id === change.projectId) {
@@ -145,7 +153,7 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
     };
     onApplyContextUpdate(updatedContext);
 
-    onToast('Check-in confirmed and applied successfully!');
+    onToast('Check-in saved.');
     setParsedResult(null);
     setInputText('');
     onNavigateToHome();
@@ -160,7 +168,7 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
           Your check-in
         </h1>
         <p className="text-xs text-slate-400 mt-0.5">
-          Tell AIM what you finished, what changed, or where you need help. We’ll use what you’ve already shared to update your plan.
+          Tell AIM what you finished, what changed, or where you need help. You can review your update before saving.
         </p>
 
         {/* Quick Action Chips */}
@@ -172,8 +180,10 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
             {quickActions.map((chip, idx) => (
               <button
                 key={idx}
+                type="button"
+                disabled={isAnalyzing}
                 onClick={() => handleChipClick(chip.prompt)}
-                className="px-2.5 py-1 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 transition-colors"
+                className="px-2.5 py-1 text-xs rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 transition-colors disabled:opacity-60"
               >
                 {chip.label}
               </button>
@@ -185,60 +195,46 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
       {/* Input Box with Mic & Submit */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5">
         <form onSubmit={handleAnalyzeCheckIn} className="space-y-3">
-          <div className="relative">
+          <div className="space-y-2">
+            <label htmlFor="check-in-update" className="block text-sm font-medium text-slate-200">What changed?</label>
             <VoiceTextarea
+              id="check-in-update"
+              ref={updateField}
               rows={4}
-              placeholder="e.g. 'I applied to The Parking Spot shuttle driver role' or 'Finished the BrandNMotion landing page' or 'I am blocked on the $340 deposit for Everfleet'..."
-              value={inputText || ''}
-              onChange={(e) => setInputText(e.target.value)}
-              className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 leading-relaxed"
+              placeholder="I finished a draft of my portfolio."
+              voiceLabel="your check-in"
+              value={inputText}
+              readOnly={isAnalyzing}
+              onChange={(e) => {
+                setInputText(e.target.value);
+                setParsedResult(null);
+              }}
+              className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-base text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 leading-relaxed"
             />
-
-
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-[11px] text-slate-500">
-              Updates are previewed for conflicts before saving.
-            </span>
-
-            <button
-              type="submit"
-              disabled={isAnalyzing || !inputText.trim()}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/30 transition-all disabled:opacity-50"
-            >
-              <Sparkles className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
-              <span>{isAnalyzing ? 'Analyzing Update...' : 'Preview & Evaluate'}</span>
-            </button>
-          </div>
+          {!parsedResult && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={isAnalyzing || !inputText.trim()}
+                className="flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50"
+              >
+                <Sparkles aria-hidden="true" className={`w-4 h-4 ${isAnalyzing ? 'motion-safe:animate-spin' : ''}`} />
+                <span>{isAnalyzing ? 'Reviewing…' : 'Review update'}</span>
+              </button>
+            </div>
+          )}
         </form>
       </div>
 
       {/* Preview & Conflict Review Modal / Box */}
       {parsedResult && (
-        <div className="bg-slate-900 border-2 border-indigo-500/50 rounded-2xl p-5 shadow-xl space-y-4 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2">
-              <ShieldAlert
-                className={`w-5 h-5 ${
-                  parsedResult.hasConflict ? 'text-amber-400' : 'text-emerald-400'
-                }`}
-              />
-              <h2 className="text-base font-bold text-white">
-                {parsedResult.hasConflict
-                  ? 'Review Potential Operating Conflicts'
-                  : 'Proposed Operating Updates'}
-              </h2>
-            </div>
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                parsedResult.hasConflict
-                  ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                  : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-              }`}
-            >
-              {parsedResult.hasConflict ? 'Confirmation Required' : 'Ready to Apply'}
-            </span>
+        <section aria-labelledby="check-in-review" className="bg-slate-900 border border-indigo-500/50 rounded-2xl p-5 shadow-xl space-y-4">
+          <div className="border-b border-slate-800 pb-3">
+            <h2 id="check-in-review" ref={reviewHeading} tabIndex={-1} className="scroll-mt-24 text-base font-bold text-white">
+              Review your check-in
+            </h2>
           </div>
 
           {/* Conflict Warning List */}
@@ -246,26 +242,23 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
             <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-800/80 text-xs text-amber-200 space-y-2">
               <div className="font-bold flex items-center gap-1.5 text-amber-300">
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
-                Conflict with Confirmed Operating Facts:
+                Check this against what you’ve shared
               </div>
               <ul className="list-disc pl-4 space-y-1">
-                {parsedResult.conflicts.map((c, i) => (
+                {parsedResult.conflicts?.map((conflict, i) => (
                   <li key={i} className="leading-relaxed">
-                    {c}
+                    {conflict.contradiction}
                   </li>
                 ))}
               </ul>
-              <p className="text-[11px] text-amber-400 pt-1">
-                AIM never silently overwrites core constraints. Please confirm if you genuinely intend to modify these rules.
-              </p>
             </div>
           )}
 
           {/* Detected Project Changes */}
-          {parsedResult.detectedProjectChanges.length > 0 && (
-            <div className="space-y-2 text-xs">
+          {parsedResult.detectedProjectChanges?.length ? (
+            <div className="space-y-2 text-sm">
               <span className="font-semibold text-slate-300 block">
-                Target Project Updates:
+                Proposed project changes
               </span>
               {parsedResult.detectedProjectChanges.map((change, idx) => (
                 <div
@@ -289,27 +282,27 @@ export const CheckInModule: React.FC<CheckInModuleProps> = ({
                 </div>
               ))}
             </div>
-          )}
+          ) : <p className="text-sm text-slate-300">Save this update as a check-in note.</p>}
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
             <button
               type="button"
-              onClick={() => setParsedResult(null)}
-              className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+              onClick={handleEdit}
+              className="min-h-11 px-4 py-2 text-sm font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
             >
-              Cancel / Edit Input
+              Edit update
             </button>
             <button
               type="button"
               onClick={handleConfirmAndApply}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30 transition-all"
+              className="flex min-h-11 items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Confirm & Apply Changes</span>
+              <CheckCircle2 aria-hidden="true" className="w-4 h-4" />
+              <span>Save check-in</span>
             </button>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
