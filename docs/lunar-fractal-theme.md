@@ -6,7 +6,7 @@ The tropical geocentric Moon sign selects one of twelve palettes. Eight lunar ph
 
 ## Calculation
 
-UTC orbital calculations use the Sun and Moon's orbital elements, a bounded Kepler solver and lunar longitude perturbations described by [Paul Schlyter](https://stjarnhimlen.se/comp/ppcomp.html), sections 3-9. This is a low-precision decorative ephemeris; ingress times are approximate. Zodiac means twelve tropical 30-degree sectors, not the astronomical constellations or the user's birth sign. Palette assignments are design choices.
+UTC orbital calculations use the Sun and Moon's orbital elements, a bounded Kepler solver and lunar longitude perturbations described by [Paul Schlyter](https://stjarnhimlen.se/comp/ppcomp.html), sections 3–9. This is a low-precision decorative ephemeris; ingress times are approximate. Zodiac means twelve tropical 30-degree sectors, not the astronomical constellations or the user's birth sign. Palette assignments are design choices.
 
 ## Evidence and remaining verification
 

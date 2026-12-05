@@ -39,8 +39,8 @@ export function LunarTheme({ children }: { children: React.ReactNode }) {
     <div className="aim-lunar-photo" aria-hidden="true" />
     <div className="aim-lunar-pattern" aria-hidden="true" />
     <div className="aim-lunar-content">{children}</div>
-    <div className="aim-lunar-caption" title="Approximate geocentric tropical Moon � refreshes automatically">
-      {theme.phase} � Moon in {theme.sign}
+    <div className="aim-lunar-caption" title="Approximate geocentric tropical Moon · refreshes automatically">
+      {theme.phase} · Moon in {theme.sign}
     </div>
   </div>;
 }

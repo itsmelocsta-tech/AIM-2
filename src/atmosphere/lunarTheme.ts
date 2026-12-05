@@ -1,6 +1,6 @@
 /** Geocentric tropical zodiac, not the user's birth sign. Offline, UTC-based.
  * Orbital elements and lunar longitude perturbations: Paul Schlyter,
- * https://stjarnhimlen.se/comp/ppcomp.html (sections 3-9).
+ * https://stjarnhimlen.se/comp/ppcomp.html (sections 3–9).
  * Low-precision decorative ephemeris; ingress times are approximate.
  */
 const rad = Math.PI / 180;

@@ -40,7 +40,7 @@ test('Open my AIM keeps the Today fractal through welcome and sign-in', async ({
   const moonSign = await shell.getAttribute('data-moon-sign');
   await page.getByRole('link', { name: 'Open my AIM' }).click();
   await expect(page).toHaveURL(new URL('/', process.env.AIM_PREVIEW_URL).href);
-  await expect(page.getByRole('heading', { name: 'Good day. I'm AIM.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Good day. I’m AIM.' })).toBeVisible();
   expect(await shell.evaluate(artwork)).toBe(todayArt);
   await expect(shell).toHaveAttribute('data-moon-sign', moonSign);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -104,7 +104,7 @@ test('deployed API is healthy and rejects unauthenticated Premium operations', a
 
 test('deployed Today plays the real narration and reveals each chapter over the artwork', async ({ page }, testInfo) => {
   await page.goto('/dashboard-preview?view=today');
-  const guide = page.getByRole('region', { name: 'Today's plan guide' });
+  const guide = page.getByRole('region', { name: 'Today’s plan guide' });
   const audio = guide.locator('audio');
   await expect(page.getByRole('button', { name: 'Crystal Lab', exact: true })).toHaveCount(0);
   await expect(guide.getByRole('heading', { level: 1 })).toHaveCount(0);

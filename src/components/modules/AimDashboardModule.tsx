@@ -12,7 +12,7 @@ function DashboardFrame({ preview = false, initialView = 'day', ownerId, availab
   const showAtmosphere = preview || availableViews.includes('atmosphere');
   const view = showAtmosphere ? chosenView : 'day';
   return <div className="aim-dashboard" data-testid="aim-dashboard">
-    {view === 'day' && dayHero ? dayHero : <section className="crystal-hero"><div className="crystal-hero-copy"><p className="crystal-eyebrow">AIM BEFORE I AM</p><h1>Your next move,<br /><span>in focus.</span></h1><p>A clear direction. A space that feels like you.</p>{preview && <p className="crystal-preview-label">Interactive dashboard preview � no account data</p>}</div><AimBrand large /></section>}
+    {view === 'day' && dayHero ? dayHero : <section className="crystal-hero"><div className="crystal-hero-copy"><p className="crystal-eyebrow">AIM BEFORE I AM</p><h1>Your next move,<br /><span>in focus.</span></h1><p>A clear direction. A space that feels like you.</p>{preview && <p className="crystal-preview-label">Interactive dashboard preview · no account data</p>}</div><AimBrand large /></section>}
     {(preview || showAtmosphere) && <div className="crystal-dashboard-nav" aria-label="Dashboard views">
       {preview && <a className="crystal-secondary" href="/"><CalendarDays size={16} />Open my AIM<ArrowRight size={15} /></a>}
       <button type="button" aria-pressed={view === 'day'} onClick={() => setView('day')}><CalendarDays size={16} />{preview ? 'Today preview' : 'My day'}</button>
@@ -31,7 +31,7 @@ export function AimDashboardModule(props: React.ComponentProps<typeof AimHomeMod
     <details className="today-guide-disclosure">
       <summary>More from Today <ChevronDown size={18} aria-hidden="true" /></summary>
       <div className="crystal-day-summary" aria-label="Your saved day">
-        <div><span>Today's priorities</span><strong>{complete}<small> / {total} complete</small></strong></div>
+        <div><span>Today’s priorities</span><strong>{complete}<small> / {total} complete</small></strong></div>
         {(!props.availableModules || props.availableModules.has('projects')) && <div><span>Active projects</span><strong>{props.projects.filter(project => project.status === 'active').length}</strong></div>}
       </div>
       <AimHomeModule {...props} />

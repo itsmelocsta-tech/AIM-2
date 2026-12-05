@@ -444,7 +444,7 @@ export default function App() {
         priorityTasks: [...dailyPlan.priorityTasks, newTask],
       };
       handleUpdateDailyPlan(updatedPlan);
-      showToast('Task added to Today's Priority Plan!');
+      showToast('Task added to Today’s Priority Plan!');
     }
   };
 
@@ -537,12 +537,12 @@ export default function App() {
       <main id="aim-main-content" className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6">
         {isAuthLoading || (user && !isReady) ? (
           <div role="status" className="max-w-xl mx-auto mt-16 text-center text-slate-300">
-            {loadError ? 'AIM couldn't load your space. Please refresh to try again.' : 'Getting your space ready.'}
+            {loadError ? 'AIM couldn’t load your space. Please refresh to try again.' : 'Getting your space ready…'}
           </div>
         ) : !user ? (
           <div className="aim-welcome">
-            <h1>Good day. <em>I'm AIM.</em></h1>
-            <p>I'll help you find where to start. Sign in, and we'll take it one step at a time.</p>
+            <h1>Good day. <em>I’m AIM.</em></h1>
+            <p>I’ll help you find where to start. Sign in, and we’ll take it one step at a time.</p>
             <button type="button" onClick={() => setIsAuthModalOpen(true)}>Get started</button>
           </div>
         ) : isOnboarding ? (
@@ -574,7 +574,7 @@ export default function App() {
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Today's plan
+                Today’s plan
               </button>
               {navigation.coaches.length > 1 && <button
                 id="home-view-advisor-btn"
