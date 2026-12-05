@@ -89,8 +89,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl">
+    <div className="aim-signin-overlay fixed inset-0 z-50 flex justify-center overflow-y-auto p-4 animate-fade-in">
+      <div className="aim-signin-sheet relative my-auto w-full max-w-md rounded-3xl border p-6 shadow-2xl md:p-8">
         <button
           onClick={onClose}
           className="absolute top-5 right-5 p-2 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
@@ -158,6 +158,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
             <div className="flex rounded-2xl bg-slate-950 p-1 border border-slate-800">
               <button
                 type="button"
+                aria-pressed={mode === 'signin'}
                 onClick={() => {
                   setMode('signin');
                   setError(null);
@@ -170,6 +171,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
               </button>
               <button
                 type="button"
+                aria-pressed={mode === 'signup'}
                 onClick={() => {
                   setMode('signup');
                   setError(null);
@@ -223,11 +225,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
 
             <form onSubmit={handleEmailAuth} className="space-y-3.5">
               <div>
-                <label className="block text-xs text-slate-400 font-medium mb-1">Email Address</label>
+                <label htmlFor="aim-auth-email" className="block text-xs text-slate-400 font-medium mb-1">Email Address</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-500" />
                   <VoiceInput
+                    id="aim-auth-email"
+                    name="email"
                     type="email"
+                    autoComplete="username"
+                    voiceLabel="email address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@domain.com"
@@ -238,11 +244,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 font-medium mb-1">Password</label>
+                <label htmlFor="aim-auth-password" className="block text-xs text-slate-400 font-medium mb-1">Password</label>
                 <div className="relative">
                   <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-500" />
                   <input
+                    id="aim-auth-password"
+                    name="password"
                     type="password"
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"

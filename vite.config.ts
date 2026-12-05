@@ -1,9 +1,11 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+import { resolveFirebaseTarget } from './config/firebaseTarget';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  resolveFirebaseTarget(loadEnv(mode, process.cwd(), 'VITE_'));
   return {
     plugins: [react(), tailwindcss()],
     resolve: {

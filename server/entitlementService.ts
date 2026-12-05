@@ -1,7 +1,6 @@
 import { Response, NextFunction } from 'express';
-import { getFirestore } from 'firebase-admin/firestore';
 import { AuthenticatedRequest, getFirebaseAdminApp } from './firebaseAdmin';
-import firebaseConfig from '../firebase-applet-config.json';
+import { getFirebaseFirestore } from './firebaseFirestore';
 import playLaunchOffer from '../play-launch-offer.json';
 
 export type ServerAimPlan = 'basic' | 'premium';
@@ -71,7 +70,7 @@ export async function readEntitlement(uid: string): Promise<ServerEntitlement> {
   const app = getFirebaseAdminApp();
   if (!app) return BASIC_SERVER_ENTITLEMENT;
   try {
-    const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    const db = getFirebaseFirestore(app);
     const snap = await db.doc(`users/${uid}/billing/entitlement`).get();
     const data = snap.data() as ServerEntitlement | undefined;
     return normalizeStoredEntitlement(data);
@@ -91,7 +90,7 @@ export async function writeProtectedBillingRecords(params: {
   if (!app) {
     throw new Error('Firebase Admin is unavailable; cannot persist protected billing records.');
   }
-  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  const db = getFirebaseFirestore(app);
   const { uid, entitlement, subscriptionRecord, linkedTokenHash } = params;
 
   const storedEntitlement: ServerEntitlement = {

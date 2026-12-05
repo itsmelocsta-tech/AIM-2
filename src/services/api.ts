@@ -158,6 +158,8 @@ export const api = {
     availableHours: number;
     goals: string[];
     dayNotes?: string;
+    userProfile?: Pick<UserProfile, 'desiredIdentity' | 'coreMission' | 'primaryObstacle'>;
+    completedPriorities?: string[];
   }): Promise<any> {
     try {
       const response = await authenticatedFetch('/api/aim/plan', {

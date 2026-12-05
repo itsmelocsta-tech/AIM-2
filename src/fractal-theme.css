@@ -1,0 +1,107 @@
+:root {
+  --aim-night: #140e20;
+  --aim-ink: #faf3ff;
+  --aim-lilac: #e5c5ff;
+  --aim-gold: #f1d1a1;
+  --aim-fractal-art: url('/brand/aim-today-fractal.jpg');
+}
+
+body { background-color: var(--aim-night); }
+
+.aim-fractal-shell {
+  --color-slate-950: var(--aim-night);
+  --color-slate-900: #23182e;
+  --color-slate-800: #3a2a48;
+  --color-slate-700: #544162;
+  --color-slate-600: #887397;
+  --color-slate-500: #a693b3;
+  --color-slate-400: #bcaec9;
+  --color-slate-300: #d6cae0;
+  --color-slate-200: #e8dff0;
+  --color-slate-100: var(--aim-ink);
+  --color-indigo-950: #241637;
+  --color-indigo-900: #362450;
+  --color-indigo-800: #4e3677;
+  --color-indigo-700: #5d3a94;
+  --color-indigo-600: #6a44a3;
+  --color-indigo-500: #8255ba;
+  --color-indigo-400: #c29af2;
+  --color-indigo-300: #ddc1fc;
+  --color-indigo-200: #edd8ff;
+  --aim-art-opacity: .43;
+  --aim-art-position: 68% 44%;
+  --aim-art-shade: linear-gradient(90deg, #140e20 3%, #140e20c9 38%, #140e2033 100%),
+    linear-gradient(0deg, #140e20 2%, transparent 68%);
+  isolation: isolate;
+  min-height: 100svh;
+  background-color: var(--aim-night);
+}
+
+.aim-fractal-shell::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--aim-art-shade), var(--aim-fractal-art);
+  background-size: cover;
+  background-position: center, var(--aim-art-position);
+  background-repeat: no-repeat;
+  opacity: var(--aim-art-opacity);
+}
+
+.aim-fractal-shell[data-aim-scene='welcome'] {
+  --aim-art-opacity: .9;
+  --aim-art-shade: linear-gradient(90deg, #140e20 0%, #140e20e6 30%, #140e2044 60%, transparent 100%),
+    linear-gradient(0deg, #140e20 0%, transparent 56%, #140e2038 100%);
+}
+
+.aim-fractal-shell[data-aim-scene='quiet'] { --aim-art-opacity: .34; }
+
+.aim-welcome {
+  max-width: 36rem;
+  margin-inline-start: clamp(.6rem, 5vw, 4.5rem);
+  padding: clamp(4rem, 16svh, 9rem) 0 3rem;
+}
+
+.aim-welcome h1 {
+  font: 400 clamp(2.75rem, 7vw, 5.5rem)/1.02 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.055em;
+  color: var(--aim-ink);
+}
+
+.aim-welcome h1 em { color: var(--aim-lilac); white-space: nowrap; }
+
+.aim-welcome p {
+  max-width: 27rem;
+  margin-top: 1.25rem;
+  color: var(--color-slate-200);
+  font-size: clamp(1rem, 2vw, 1.125rem);
+  line-height: 1.65;
+}
+
+.aim-welcome button {
+  min-height: 48px;
+  margin-top: 1.65rem;
+  padding: .75rem 1.375rem;
+  border-radius: .75rem;
+  color: #21112d;
+  background: var(--aim-lilac);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.aim-welcome button:hover { background: #f0dcff; }
+.aim-welcome button:focus-visible { outline: 2px solid var(--aim-gold); outline-offset: 4px; }
+
+.aim-signin-overlay { background: #120919ad; backdrop-filter: blur(5px); }
+.aim-signin-sheet { background: #281b35; border-color: #674e7b; }
+
+@media (max-width: 640px) {
+  .aim-fractal-shell { --aim-art-position: 70% 38%; }
+  .aim-fractal-shell[data-aim-scene='welcome'] {
+    --aim-art-shade: linear-gradient(90deg, #140e20ec 0%, #140e20ba 56%, #140e2052 100%),
+      linear-gradient(0deg, #140e20 0%, transparent 58%);
+  }
+  .aim-welcome { padding-top: clamp(4rem, 14svh, 7rem); }
+}

@@ -12,7 +12,6 @@ const rules: Record<ContextualSpace, RegExp> = {
   motivation: /\b(motivation|motivated|unmotivated|discouraged|procrastinat\w*|stuck)\b/i,
   spiritual: /\b(spiritual\w*|faith|prayer|meditat\w*)\b/i,
   atmosphere: /\b(fractals?|atmosphere|soundscapes?|ambient|visuals?)\b/i,
-  'crystal-lab': /\b(photonics|optics|refractive|crystals?|optical simulation)\b/i,
 };
 
 export function normalizeSpaces(values: readonly unknown[] = []): ContextualSpace[] {

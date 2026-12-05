@@ -13,6 +13,7 @@ import { AIMCoreWisdomEngine } from '../wisdom/AIMCoreWisdomEngine';
 import { AIMLifePriorityEngine } from '../priority/AIMLifePriorityEngine';
 import { AIMMomentumEngine } from '../momentum/AIMMomentumEngine';
 import { WisdomSynthesisResult } from '../wisdom/types';
+import { goalGuidanceInstruction } from '../wisdom/goalGuidance';
 import { LifePriorityAssessment, UserLifeContext } from '../priority/types';
 
 export interface CoachPromptAugmentation {
@@ -51,6 +52,9 @@ export class AIMSharedIntelligenceService {
     wellnessLogs?: any[];
     recentLifeUpdates?: any[];
   }): CoachPromptAugmentation {
+    const activeGoals = Array.isArray(params.goals)
+      ? params.goals.filter(goal => goal && typeof goal.title === 'string' && goal.status !== 'completed')
+      : [];
     const userLifeContext: UserLifeContext = {
       finances: {
         currentMonthlyIncome: params.userProfile?.currentMonthlyIncome,
@@ -63,12 +67,12 @@ export class AIMSharedIntelligenceService {
             : 'low',
       },
       physicalWellbeing: {
-        energyLevel: params.energyLevel ?? params.dailyPlan?.energyLevel ?? 7,
-        stressLevel: params.stressLevel ?? (params.wellnessLogs && params.wellnessLogs[0]?.stressLevel) ?? 4,
+        energyLevel: params.energyLevel ?? params.dailyPlan?.energyLevel,
+        stressLevel: params.stressLevel ?? params.wellnessLogs?.[0]?.stressLevel,
         sleepHours: params.wellnessLogs && params.wellnessLogs[0]?.sleepHours,
       },
-      activeGoals: Array.isArray(params.goals)
-        ? params.goals.map((g: any) => ({
+      activeGoals: activeGoals.length
+        ? activeGoals.map((g: any) => ({
             id: g.id || 'g-id',
             title: g.title,
             category: g.category || 'General',
@@ -82,8 +86,9 @@ export class AIMSharedIntelligenceService {
             priority: s.priority || 'medium',
           }))
         : undefined,
-      recentLifeUpdateNotes: Array.isArray(params.recentLifeUpdates) && params.recentLifeUpdates.length > 0
-        ? params.recentLifeUpdates.slice(0, 3).map((u: any) => u.content || u.title).join('; ')
+      recentLifeUpdateNotes: Array.isArray(params.recentLifeUpdates)
+        ? params.recentLifeUpdates.filter(u => u && u.userConfirmed !== false).slice(0, 3)
+            .map(u => u.originalContent || u.voiceTranscript || u.content || u.title).filter(Boolean).join('; ')
         : undefined,
       confirmedProfileFacts: {
         desiredIdentity: params.userProfile?.desiredIdentity,
@@ -109,8 +114,9 @@ export class AIMSharedIntelligenceService {
       desiredIdentity: params.userProfile?.desiredIdentity,
       coreMission: params.userProfile?.coreMission,
       currentObstacle: params.userProfile?.primaryObstacle || params.userProfile?.currentObstacle,
+      currentPriorities: activeGoals.map(goal => goal.title),
       requestingOrb: params.coachId,
-      userEnergyLevel: params.energyLevel ?? params.dailyPlan?.energyLevel ?? 7,
+      userEnergyLevel: params.energyLevel ?? params.dailyPlan?.energyLevel,
       categoryOfProblem: priorityAssessment.topRankedPriorities[0]?.category,
       momentumHistory: {
         chronicResistanceArea: momentumAnalysis.chronicResistanceCategories[0],
@@ -152,8 +158,7 @@ SPIRITUAL REFLECTION ORB DIRECTIVES:
       case 'health':
         orbGuidanceDirectives = `
 VITALITY & HEALTH ORB DIRECTIVES:
-- Prioritize biological evidence, circadian rhythms, sleep architecture, nutrition, and nervous system regulation.
-- Biological Factor: ${wisdomSynthesis.biologicalFactors.join('; ') || 'Somatic energy pacing'}.
+- Start with the user’s own reported sleep, energy, activity, or constraints. Treat those reports as observations and avoid inferring hormone levels, neurological causes, or medical conditions from them.
 - CRITICAL BOUNDARY: You are not a medical doctor. Provide evidence-informed lifestyle habits, but always direct medical diagnoses to qualified healthcare professionals.`;
         break;
 
@@ -161,7 +166,7 @@ VITALITY & HEALTH ORB DIRECTIVES:
         orbGuidanceDirectives = `
 RELATIONSHIPS & CONNECTION ORB DIRECTIVES:
 - Focus on non-violent communication, clear boundaries, empathy, and mutual repair.
-- Psychological Factor: ${wisdomSynthesis.psychologicalFactors.join('; ') || 'Interpersonal boundaries'}.
+- Psychological concepts in the background are possible lenses. Do not label a person or infer another person’s intentions from the user’s report.
 - Help user draft clear, respectful communications and understand relational attachment dynamics without judgment.`;
         break;
     }
@@ -169,11 +174,16 @@ RELATIONSHIPS & CONNECTION ORB DIRECTIVES:
     const systemPromptAddendum = `
 === AIM SHARED INTELLIGENCE LAYER (INTERNAL - DO NOT EXPOSE RAW JARGON) ===
 [Core Wisdom Synthesized Domains]: ${wisdomSynthesis.relevantDomains.join(', ')}
-[Evidence Confidence]: ${wisdomSynthesis.evidenceConfidence}
 [Recommended Human Shift]: ${wisdomSynthesis.guidanceSynthesis.primaryShift}
 [Life Priority Focus]: ${priorityAssessment.primaryAttentionFocus}
 [Immediate Recommended Micro-Win]: ${priorityAssessment.immediateActionForNow}
 ${orbGuidanceDirectives}
+${goalGuidanceInstruction({
+  situation: params.userMessage,
+  goal: activeGoals[0]?.title ?? params.userProfile?.coreMission,
+  desiredIdentity: params.userProfile?.desiredIdentity,
+  obstacle: params.userProfile?.primaryObstacle || params.userProfile?.currentObstacle,
+})}
 =============================================================================
 `;
 
@@ -193,6 +203,7 @@ ${orbGuidanceDirectives}
     activeGoals: string[];
     userProfile?: any;
     dayNotes?: string;
+    reviewingProgress?: boolean;
   }): { plannerSystemDirective: string; priorityAssessment: LifePriorityAssessment } {
     const userLifeContext: UserLifeContext = {
       physicalWellbeing: {
@@ -212,6 +223,10 @@ ${orbGuidanceDirectives}
       userSituation: `Generating daily plan with ${params.availableHours}h available, energy ${params.energyLevel}/10. Notes: ${params.dayNotes || 'Standard day'}.`,
       userEnergyLevel: params.energyLevel,
       requestingOrb: 'planner',
+      desiredIdentity: params.userProfile?.desiredIdentity,
+      coreMission: params.userProfile?.coreMission,
+      currentObstacle: params.userProfile?.primaryObstacle,
+      currentPriorities: params.activeGoals,
     });
 
     const plannerSystemDirective = `
@@ -220,9 +235,17 @@ ${orbGuidanceDirectives}
 - Top Assessed Priority: "${priorityAssessment.primaryAttentionFocus}" (Recommended Action: "${priorityAssessment.immediateActionForNow}").
 - Pacing Strategy: Sequence deep work during peak window (${momentumAnalysis.peakProductivityWindow}).
 - Energy Feasibility: User has ${params.availableHours} hours with energy ${params.energyLevel}/10. Do not create fantasy schedules.
+- Confirmed direction (user-provided context): ${JSON.stringify(userLifeContext.confirmedProfileFacts)}.
 - Pruning Mandate: ${priorityAssessment.whatToPruneOrPostpone.join('; ')}.
 - Core Mindset Principle: "${wisdomSynthesis.guidanceSynthesis.primaryShift}".
 - ACTION CLARITY MANDATE: Never give vague guidance. On every task and time block, provide a clear, step-by-step description of what the user should physically and mentally do (setup, chronological execution steps, definition of done).
+${goalGuidanceInstruction({
+  situation: params.dayNotes,
+  goal: params.activeGoals[0] ?? params.userProfile?.coreMission,
+  desiredIdentity: params.userProfile?.desiredIdentity,
+  obstacle: params.userProfile?.primaryObstacle,
+  reviewingProgress: params.reviewingProgress,
+})}
 ======================================
 `;
 
