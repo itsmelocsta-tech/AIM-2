@@ -33,23 +33,23 @@ async function requireAim(page) {
 
 test('Open my AIM keeps the Today fractal through welcome and sign-in', async ({ page }, testInfo) => {
   await page.goto('/dashboard-preview?view=today');
-  const artwork = shell => getComputedStyle(shell, '::before').backgroundImage.match(/url\([^)]+\)/)?.[0];
-  const shell = page.locator('.aim-fractal-shell');
+  const artwork = shell => getComputedStyle(shell.querySelector('.aim-lunar-photo')).backgroundImage;
+  const shell = page.locator('.aim-lunar-theme');
   const todayArt = await shell.evaluate(artwork);
   expect(todayArt).toContain('aim-today-fractal.jpg');
-  const todayOpacity = await shell.evaluate(element => Number(getComputedStyle(element, '::before').opacity));
+  const moonSign = await shell.getAttribute('data-moon-sign');
   await page.getByRole('link', { name: 'Open my AIM' }).click();
   await expect(page).toHaveURL(new URL('/', process.env.AIM_PREVIEW_URL).href);
-  await expect(page.getByRole('heading', { name: 'Good day. I’m AIM.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Good day. I'm AIM.' })).toBeVisible();
   expect(await shell.evaluate(artwork)).toBe(todayArt);
-  expect(await shell.evaluate(element => Number(getComputedStyle(element, '::before').opacity))).toBeGreaterThan(todayOpacity);
+  await expect(shell).toHaveAttribute('data-moon-sign', moonSign);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await testInfo.attach('fractal-welcome-phone.png', { body: await page.screenshot(), contentType: 'image/png' });
   await page.getByRole('button', { name: 'Get started', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'AIM Account & Security' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
   expect(await shell.evaluate(artwork)).toBe(todayArt);
-  await expect(page.locator('.aim-signin-sheet')).toHaveCSS('background-color', 'rgb(40, 27, 53)');
+  expect(await page.locator('.aim-signin-sheet').evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const email = page.getByLabel('Email Address', { exact: true });
   const password = page.getByLabel('Password', { exact: true });
@@ -70,6 +70,26 @@ test('Open my AIM keeps the Today fractal through welcome and sign-in', async ({
   await testInfo.attach('fractal-welcome-desktop.png', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
+test('lunar art and colors update across public routes on phone and desktop', async ({ page }, testInfo) => {
+  await page.clock.install({ time: new Date('2024-04-08T18:21:00Z') });
+  for (const path of ['/privacy', '/terms', '/dashboard-preview']) {
+    await page.goto(path);
+    const shell = page.locator('.aim-lunar-theme');
+    await expect(shell).toHaveAttribute('data-moon-sign', 'Aries');
+    await expect(shell).toHaveAttribute('data-moon-phase', 'New Moon');
+    await expect(page.locator('.aim-lunar-photo')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  const before = await page.locator('.aim-lunar-theme').getAttribute('style');
+  await page.clock.setSystemTime(new Date('2024-03-25T07:00:00Z'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('.aim-lunar-theme')).toHaveAttribute('data-moon-sign', 'Libra');
+  expect(await page.locator('.aim-lunar-theme').getAttribute('style')).not.toBe(before);
+  await testInfo.attach('lunar-phone.png', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await testInfo.attach('lunar-desktop.png', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
 test('deployed API is healthy and rejects unauthenticated Premium operations', async ({ page }) => {
   await requireAim(page);
   const request = page.request;
@@ -84,7 +104,7 @@ test('deployed API is healthy and rejects unauthenticated Premium operations', a
 
 test('deployed Today plays the real narration and reveals each chapter over the artwork', async ({ page }, testInfo) => {
   await page.goto('/dashboard-preview?view=today');
-  const guide = page.getByRole('region', { name: 'Today’s plan guide' });
+  const guide = page.getByRole('region', { name: 'Today's plan guide' });
   const audio = guide.locator('audio');
   await expect(page.getByRole('button', { name: 'Crystal Lab', exact: true })).toHaveCount(0);
   await expect(guide.getByRole('heading', { level: 1 })).toHaveCount(0);
