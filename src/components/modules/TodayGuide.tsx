@@ -28,12 +28,12 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
   const playRequest = useRef(0);
   const followAudio = useRef(false);
   const heading = useRef<HTMLHeadingElement | null>(null);
-  const focusReadHeading = useRef(false);
+  const focusSelectedHeading = useRef(false);
 
   useEffect(() => {
-    if (chapter === null || !focusReadHeading.current) return;
-    focusReadHeading.current = false;
-    heading.current?.focus({ preventScroll: true });
+    if (chapter === null || !focusSelectedHeading.current) return;
+    focusSelectedHeading.current = false;
+    heading.current?.focus();
   }, [chapter]);
 
   useEffect(() => {
@@ -102,12 +102,13 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
     if (followAudio.current) stopFollowingVoice('error');
   }
 
-  function selectChapter(index: number) {
-    if (followAudio.current) {
+  function selectChapter(index: number, keepNarration = followAudio.current) {
+    if (keepNarration) {
       playFrom(chapters[index].startsAt);
       return;
     }
     stopFollowingVoice('quiet');
+    if (index !== chapter) focusSelectedHeading.current = true;
     setChapter(index);
   }
 
@@ -187,11 +188,7 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
             {playback === 'playing' || playback === 'loading' ? <Pause size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
             {soundLabel}
           </button>
-          {!scene && <button type="button" className="today-guide-open" onClick={() => {
-            stopFollowingVoice('quiet');
-            focusReadHeading.current = true;
-            setChapter(0);
-          }}>Read guide <ArrowRight size={16} aria-hidden="true" /></button>}
+          {!scene && <button type="button" className="today-guide-open" onClick={() => selectChapter(0, false)}>Read guide <ArrowRight size={16} aria-hidden="true" /></button>}
           {onOpenPlan && <button type="button" className="today-guide-open" onClick={() => openPlan()}>Open today’s plan <ArrowRight size={16} aria-hidden="true" /></button>}
         </div>
         <p className="today-guide-message" role="status">{playback === 'loading' ? 'Getting the voice ready…'

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('Today shows the saved next action and lets the user explore the whole plan silently', async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  if (testInfo.project.name === 'phone') await page.setViewportSize({ width: 390, height: 550 });
   await page.goto('/qa/dashboard-harness/');
   await expect(page.locator('.aim-fractal-shell')).toHaveCSS('background-color', 'rgb(20, 14, 32)');
   expect(await page.locator('.aim-fractal-shell').evaluate(shell => getComputedStyle(shell, '::before').backgroundImage)).toContain('aim-today-fractal.jpg');
@@ -18,9 +19,12 @@ test('Today shows the saved next action and lets the user explore the whole plan
   await expect(guide.getByText('Write one paragraph before editing.')).toBeVisible();
   await guide.getByRole('button', { name: 'Next' }).click();
   await expect(guide.getByRole('button', { name: 'Your time' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(guide.getByRole('heading', { name: /Make some/ })).toBeFocused();
+  await expect(guide.getByRole('heading', { name: /Make some/ })).toBeInViewport({ ratio: 1 });
   await guide.getByText('Quiet writing time').click();
   await expect(guide.getByText('Set aside 30 minutes.')).toBeVisible();
   await guide.getByRole('button', { name: 'Priorities' }).click();
+  await expect(guide.getByRole('heading', { name: /One thing/ })).toBeFocused();
   await expect(guide.getByText('1 of 2 complete')).toBeVisible();
   await guide.getByRole('button', { name: 'Open today’s plan' }).click();
   await expect(page.getByLabel('Navigation destination')).toHaveText('planner');
@@ -76,6 +80,7 @@ test('the real audio starts the motion and advances chapters only while playing'
   await expect(guide.getByRole('button', { name: 'Focus' })).toHaveAttribute('aria-pressed', 'true');
   await guide.getByRole('button', { name: 'Resume guide' }).click();
   await expect(guide.getByRole('button', { name: 'Your time' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(guide.getByRole('heading', { level: 1 })).not.toBeFocused();
   expect(await clock()).toBeGreaterThanOrEqual(5.58);
   await expect(guide.locator('.today-guide-card')).toHaveCSS('animation-name', 'today-rise');
   const player = await audio.elementHandle();

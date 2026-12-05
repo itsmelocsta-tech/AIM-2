@@ -105,6 +105,9 @@ test('deployed Today plays the real narration and reveals each chapter over the 
   expect(await audio.evaluate(track => track.paused)).toBe(true);
   await guide.getByRole('button', { name: 'Your time' }).click();
   await expect(guide.getByText('Quiet sketch time')).toBeVisible();
+  await expect(guide.getByRole('heading', { name: /Make some/ })).toBeFocused();
+  await expect(guide.getByRole('heading', { name: /Make some/ })).toBeInViewport({ ratio: 1 });
+  await testInfo.attach('today-manual-phone.png', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 900 });
   await guide.getByRole('button', { name: 'Focus' }).click();
