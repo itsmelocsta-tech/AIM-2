@@ -164,6 +164,54 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       note('Firebase plan reload and first-run guide persistence');
     });
 
+    await test.step('Play a fresh Gemini Conversation reply while signed in', async () => {
+      await navigate('chat');
+      const panel = page.locator('#chat-advisor-module');
+      await expect(panel).toBeVisible();
+      // Observe the actual browser player. Do not intercept or substitute any
+      // network responses, audio bytes, permission checks or playback methods.
+      await page.evaluate(() => {
+        const NativeAudio = window.Audio;
+        window.aimQaPlayback = { started: false, ended: false, seconds: 0 };
+        window.Audio = class extends NativeAudio {
+          constructor(...args) {
+            super(...args);
+            this.addEventListener('playing', () => { window.aimQaPlayback.started = true; });
+            this.addEventListener('timeupdate', () => {
+              window.aimQaPlayback.seconds = Math.max(window.aimQaPlayback.seconds, this.currentTime);
+            });
+            this.addEventListener('ended', () => { window.aimQaPlayback.ended = true; });
+          }
+        };
+      });
+      const origin = new URL(process.env.AIM_PREVIEW_URL).origin;
+      const responseFor = route => r => r.url() === origin + route && r.request().method() === 'POST';
+      const chat = page.waitForResponse(responseFor('/api/aim/chat'), { timeout: 90000 });
+      await panel.getByPlaceholder('Ask AIM for help with your day, a problem, a goal, or earning money...').fill(
+        'In one short sentence, suggest one small next step for a fictional illustrator. Include this fictional reference: ' + suffix.slice(0, 8)
+      );
+      await panel.locator('button[type="submit"]').click();
+      const chatResponse = await chat;
+      expect(chatResponse.status(), 'Conversation reply status').toBe(200);
+      const { reply } = await chatResponse.json();
+      expect(typeof reply === 'string' && reply.trim().length > 0, 'AIM returned a written reply').toBe(true);
+      const spoken = page.waitForResponse(responseFor('/api/aim/voice/speak'), { timeout: 90000 });
+      await panel.getByRole('button', { name: 'Listen', exact: true }).last().click();
+      const speechResponse = await spoken;
+      expect(speechResponse.status(), 'Signed-in speech status').toBe(200);
+      const speech = await speechResponse.json();
+      expect(speech.provider).toBe('gemini-tts');
+      expect(speech.modelUsed).toMatch(/^gemini-3\.8-flash(?:-lite)?-tts$/);
+      expect(speech.cached, 'Playback must use newly generated speech').not.toBe(true);
+      expect(speech.mimeType).toBe('audio/wav');
+      expect(typeof speech.audioBase64 === 'string' && speech.audioBase64.startsWith('UklGR'), 'Response contains a WAV').toBe(true);
+      await expect.poll(() => page.evaluate(() => window.aimQaPlayback.ended), { timeout: 45000 }).toBe(true);
+      const playback = await page.evaluate(() => window.aimQaPlayback);
+      expect(playback.started).toBe(true);
+      expect(playback.seconds).toBeGreaterThan(0.5);
+      note('Signed-in Conversation Listen used fresh Gemini audio and played to completion in Chromium');
+    });
+
     await test.step('Dictate and save Quick Capture on the deployed app', async () => {
       // A simulated recognizer verifies deployed UI/state integration only.
       // It does not establish physical audio capture or native permission UI.
