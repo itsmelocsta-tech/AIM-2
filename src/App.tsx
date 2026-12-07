@@ -511,7 +511,7 @@ export default function App() {
     onOpenLifeUpdate={() => requirePremiumUi(() => setActiveTab('life-update'))} onToast={showToast} />;
 
   return (
-    <div id="aim-app-root" data-aim-scene={ambientScene} className="aim-fractal-shell flex flex-col font-sans text-slate-100 selection:bg-indigo-500 selection:text-white">
+    <div id="aim-app-root" data-aim-scene={ambientScene} className="min-h-svh flex flex-col font-sans text-slate-100 selection:bg-indigo-500 selection:text-white">
       {/* Top Minimal Header with Live Weather & Time */}
       <Header
         userProfile={userProfile}
