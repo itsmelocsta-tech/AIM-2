@@ -1,10 +1,28 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { AIMVoiceService } from '../server/voice/AIMVoiceService';
 import { VOICE_PROFILES } from '../src/services/voiceProfiles';
 
 const service = AIMVoiceService.getInstance();
-const audio = { candidates: [{ content: { parts: [{ inlineData: { data: Buffer.alloc(100).toString('base64'), mimeType: 'audio/L16;codec=pcm;rate=22050' } }] } }] };
-function client(generateContent: any) { return { models: { generateContent } } as any; }
+const wav = service.pcmToWav(Buffer.alloc(100));
+const primary = 'gemini-3.8-flash-tts';
+const fallback = 'gemini-3.8-flash-lite-tts';
+const apiKey = 'synthetic-key-not-a-credential';
+
+function audioResponse(data = wav, mime = 'audio/wav') {
+  return Response.json({ steps: [
+    { type: 'user_input', content: [{ type: 'audio', data: 'do-not-select' }] },
+    { type: 'model_output', content: [{ type: 'text', text: 'ignored' }] },
+    { type: 'model_output', content: [{ type: 'audio', data: data.toString('base64'), mime_type: mime }] },
+  ] });
+}
+
+function mockFetch() {
+  const transport = vi.fn<typeof fetch>().mockImplementation(async () => audioResponse());
+  vi.stubGlobal('fetch', transport);
+  return transport;
+}
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('natural speech generation', () => {
   it('keeps every voice preview and server identity consistent', () => {
@@ -15,51 +33,72 @@ describe('natural speech generation', () => {
         ? 'neutral American English' : 'Keep the regional accent subtle');
     }
   });
-  it('uses a gentle neutral voice for omitted and legacy Texas requests, including excited content', async () => {
-    const generate = vi.fn().mockResolvedValue(audio);
-    const ai = client(generate);
-    const fresh = await service.synthesizeSpeech(ai, { text: 'Welcome to your calm voice test.' });
-    const legacy = await service.synthesizeSpeech(ai, { text: 'A gentle celebration test.', voiceProfileId: 'masculine_texan', emotion: 'excited' });
-    expect(fresh.voiceNameUsed).toBe('Achernar');
+
+  it('requests stateless speech, separates text and delivery, and preserves the default and legacy Texas voice', async () => {
+    const fetcher = mockFetch();
+    const fresh = await service.synthesizeSpeech(apiKey, { text: 'Welcome to your calm voice test.' });
+    const legacy = await service.synthesizeSpeech(apiKey, { text: 'A gentle celebration test.', voiceProfileId: 'masculine_texan', emotion: 'excited' });
+    expect(fresh).toMatchObject({ provider: 'gemini-tts', voiceNameUsed: 'Achernar', mimeType: 'audio/wav', modelUsed: primary });
+    expect(Buffer.from(fresh.audioBase64, 'base64')).toEqual(wav);
     expect(legacy.voiceNameUsed).toBe('Algieba');
-    for (const [request] of generate.mock.calls) {
-      const prompt = request.contents[0].parts[0].text;
-      expect(prompt).toContain('calm, relaxing, welcoming');
-      expect(prompt).toContain('neutral American English');
-      expect(prompt).not.toMatch(/Texan|Texas|Southwestern|cheerful momentum|lively inflection/);
+    for (const [index, [url, init]] of fetcher.mock.calls.entries()) {
+      expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/interactions');
+      expect(init?.headers).toMatchObject({ 'x-goog-api-key': apiKey });
+      expect(init?.redirect).toBe('error');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(String(init?.body)).not.toContain(apiKey);
+      const request = JSON.parse(String(init?.body));
+      expect(request).toMatchObject({
+        store: false, model: primary, response_format: { type: 'audio' },
+        generation_config: { speech_config: [{ voice: index ? 'Algieba' : 'Achernar' }] },
+      });
+      const item = request.input[0].content[0];
+      expect(item.text).toBe(index ? 'A gentle celebration test.' : 'Welcome to your calm voice test.');
+      expect(item.annotations[0].type).toBe('speech_metadata');
+      const style = item.annotations[0].style;
+      expect(style).toContain('calm, relaxing, welcoming');
+      expect(style).toContain('neutral American English');
+      expect(style).toContain('gently unhurried');
+      expect(style).not.toMatch(/Texan|Texas|Southwestern|cheerful momentum|lively inflection/);
     }
-    expect(generate.mock.calls[0][0].contents[0].parts[0].text).toContain('gently unhurried');
   });
-  it('tries the second neural model after unavailable audio and wraps PCM at its real sample rate', async () => {
-    const generate = vi.fn().mockRejectedValueOnce({ status: 503 }).mockResolvedValueOnce(audio);
-    const result = await service.synthesizeSpeech(client(generate), { text: 'Let us find a comfortable pace for this test.', gender: 'feminine', accentStyle: 'southern' });
-    expect(generate.mock.calls.map(([request]) => request.model)).toEqual(['gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview']);
-    expect(result.provider).toBe('gemini-tts');
-    expect(result.voiceNameUsed).toBe('Zephyr');
+
+  it('uses the second supported model for transient errors and wraps unexpected supported PCM', async () => {
+    const fetcher = mockFetch();
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(
+      audioResponse(Buffer.alloc(100), 'audio/L16;codec=pcm;rate=22050'),
+    );
+    const result = await service.synthesizeSpeech(apiKey, { text: 'Find a comfortable pace for this test.', gender: 'feminine', accentStyle: 'southern' });
+    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).model)).toEqual([primary, fallback]);
+    expect(result).toMatchObject({ provider: 'gemini-tts', voiceNameUsed: 'Zephyr', modelUsed: fallback, mimeType: 'audio/wav' });
     expect(Buffer.from(result.audioBase64, 'base64').readUInt32LE(24)).toBe(22050);
   });
-  it('reports failure instead of returning pretend success or a device voice', async () => {
-    const generate = vi.fn().mockResolvedValue({ candidates: [] });
-    await expect(service.synthesizeSpeech(client(generate), { text: 'No audio test.' })).rejects.toThrow('no audio');
-    expect(generate).toHaveBeenCalledTimes(2);
+
+  it('fails without pretend success when neither model produces usable audio', async () => {
+    const fetcher = mockFetch().mockImplementation(async () => audioResponse(Buffer.from('not audio'), 'audio/wav'));
+    await expect(service.synthesizeSpeech(apiKey, { text: 'No audio test.' })).rejects.toThrow('no audio');
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
-  it('does not retry invalid credentials across models', async () => {
-    const generate = vi.fn().mockRejectedValue({ status: 403 });
-    await expect(service.synthesizeSpeech(client(generate), { text: 'Credential failure test.' })).rejects.toEqual({ status: 403 });
-    expect(generate).toHaveBeenCalledOnce();
+
+  it.each([400, 401, 403, 429])('does not retry invalid input, credential, or quota HTTP %i across models', async status => {
+    const fetcher = mockFetch().mockResolvedValue(new Response('fake private provider text', { status }));
+    await expect(service.synthesizeSpeech(apiKey, { text: 'Rejected request test.' })).rejects.toMatchObject({
+      status, message: 'Natural speech request was rejected',
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
   });
+
   it('does not reuse audio for different endings or fine-tuning, and preserves cached identity', async () => {
-    const generate = vi.fn().mockResolvedValue(audio);
-    const ai = client(generate);
+    const fetcher = mockFetch();
     const prefix = 'This is the same beginning. '.repeat(6);
     const first = { text: prefix + 'Choose illustration.', speakingRate: 1 };
-    const result = await service.synthesizeSpeech(ai, first, 'voice-cache-test');
-    await service.synthesizeSpeech(ai, { ...first, text: prefix + 'Choose driving.' }, 'voice-cache-test');
-    await service.synthesizeSpeech(ai, { ...first, speakingRate: 0.8 }, 'voice-cache-test');
-    expect(generate).toHaveBeenCalledTimes(3);
-    const cached = await service.synthesizeSpeech(ai, first, 'voice-cache-test');
+    const result = await service.synthesizeSpeech(apiKey, first, 'voice-cache-test');
+    await service.synthesizeSpeech(apiKey, { ...first, text: prefix + 'Choose driving.' }, 'voice-cache-test');
+    await service.synthesizeSpeech(apiKey, { ...first, speakingRate: 0.8 }, 'voice-cache-test');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const cached = await service.synthesizeSpeech(apiKey, first, 'voice-cache-test');
     expect(cached.cached).toBe(true);
     expect(cached.voiceNameUsed).toBe(result.voiceNameUsed);
-    expect(generate).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });
