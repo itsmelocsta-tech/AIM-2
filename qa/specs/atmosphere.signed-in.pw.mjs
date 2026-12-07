@@ -90,6 +90,46 @@ test('signed-in atmosphere settings persist across reload and isolate accounts',
     const first = await provision();
     const second = await provision();
     await signIn(first);
+    const lunarShell = page.locator('.aim-lunar-theme');
+    const lunarPhoto = page.locator('.aim-lunar-photo');
+    const lunarPattern = page.locator('.aim-lunar-pattern');
+    const readLunarLayers = () => lunarShell.evaluate(shell => ({
+      hue: getComputedStyle(shell).getPropertyValue('--aim-lunar-hue').trim(),
+      pattern: getComputedStyle(shell.querySelector('.aim-lunar-pattern')).backgroundImage,
+      photo: getComputedStyle(shell.querySelector('.aim-lunar-photo')).backgroundImage,
+    }));
+    const assertAriesNewMoon = async () => {
+      await expect(lunarShell).toHaveAttribute('data-moon-sign', 'Aries');
+      await expect(lunarShell).toHaveAttribute('data-moon-phase', 'New Moon');
+      await expect(lunarPhoto).toBeVisible();
+      await expect(lunarPattern).toBeVisible();
+    };
+    const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    try {
+      // Freeze only Date after auth; leave the browser timers and network live.
+      await page.clock.setFixedTime(new Date('2024-04-08T18:21:00Z'));
+      await focus();
+      await assertAriesNewMoon();
+      const settingsLayers = await readLunarLayers();
+      expect(settingsLayers.hue).not.toBe('');
+      expect(settingsLayers.pattern).not.toBe('none');
+      expect(settingsLayers.photo).not.toBe('none');
+      await page.locator('#nav-tab-home').click();
+      await assertAriesNewMoon();
+      expect(await readLunarLayers()).toEqual(settingsLayers);
+      await page.clock.setFixedTime(new Date('2024-03-25T07:00:00Z'));
+      await focus();
+      await expect(lunarShell).toHaveAttribute('data-moon-sign', 'Libra');
+      await expect(lunarShell).toHaveAttribute('data-moon-phase', 'Full Moon');
+      const refreshedLayers = await readLunarLayers();
+      expect(refreshedLayers.hue).not.toBe(settingsLayers.hue);
+      expect(refreshedLayers.pattern).not.toBe(settingsLayers.pattern);
+      await expect(lunarPhoto).toBeVisible();
+    } finally {
+      await page.clock.setFixedTime(new Date());
+      await focus();
+    }
+    note('Signed-in Moon theme: Settings and Today share the backdrop; focus refresh changes lunar palette and fractal artwork: PASS');
     // The reply is a fixture; the account, submitted user text and profile persistence are real.
     await expect(page.locator('#nav-tab-wellness')).toHaveCount(0);
     await page.route('**/api/aim/chat', route => route.fulfill({ status: 200, json: { reply: 'We can take this one step at a time.' } }));
