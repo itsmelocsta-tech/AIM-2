@@ -8,10 +8,29 @@ import { getFirestore, doc, setDoc, collection, getDoc, getDocs, deleteDoc } fro
 
 const config = JSON.parse(readFileSync(new URL('../../firebase-applet-config.json', import.meta.url), 'utf8'));
 
+// This candidate is based on production code. Refuse account mutations unless
+// both the SDK and the actual protected deployment are in the staging project.
+async function requireStagingFirebase() {
+  const message = 'BLOCKED: disposable accounts require the isolated signed-in staging preview.';
+  if (config.projectId !== 'aim-2-staging') throw new Error(message);
+  try {
+    const url = new URL('/api/health', process.env.AIM_PREVIEW_URL);
+    const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: bypass ? { 'x-vercel-protection-bypass': bypass } : {} });
+    if (response.ok && (await response.json()).firebaseProjectId === config.projectId) return;
+  } catch {
+    // Credentials and response bodies are not evidence.
+  }
+  throw new Error(message);
+}
+
+
 // Real Firebase sessions and deployed components, with explicitly seeded fictional
 // completed profiles. This does not claim onboarding or real AI generation passed.
 // Credentials stay in memory; screenshots crop only the atmosphere panel.
 test('signed-in atmosphere settings persist across reload and isolate accounts', async ({ page }, testInfo) => {
+  await requireStagingFirebase();
   const app = initializeApp(config, `atmosphere-qa-${randomUUID()}`);
   const auth = getAuth(app);
   const db = getFirestore(app, config.firestoreDatabaseId);
