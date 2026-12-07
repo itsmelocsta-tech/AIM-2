@@ -7,10 +7,29 @@ import { getFirestore, collection, doc, getDoc, getDocs, deleteDoc } from 'fireb
 
 const config = JSON.parse(readFileSync(new URL('../../firebase-applet-config.json', import.meta.url), 'utf8'));
 
+// This candidate is based on production code. Refuse account mutations unless
+// both the SDK and the actual protected deployment are in the staging project.
+async function requireStagingFirebase() {
+  const message = 'BLOCKED: disposable accounts require the isolated signed-in staging preview.';
+  if (config.projectId !== 'aim-2-staging') throw new Error(message);
+  try {
+    const url = new URL('/api/health', process.env.AIM_PREVIEW_URL);
+    const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: bypass ? { 'x-vercel-protection-bypass': bypass } : {} });
+    if (response.ok && (await response.json()).firebaseProjectId === config.projectId) return;
+  } catch {
+    // Credentials and response bodies are not evidence.
+  }
+  throw new Error(message);
+}
+
+
 // Keep credentials and Firebase responses in memory. No storage-state files,
 // traces, video, account screens, or response bodies are attached. The only
 // screenshots crop fictional content or the Premium dialog, excluding account controls.
 test('real Basic email account completes onboarding, persistence, opportunities and sign-in', async ({ page }, testInfo) => {
+  await requireStagingFirebase();
   const cleanup = await request.newContext({ timeout: 20000 });
   const suffix = randomUUID();
   const email = `aim-qa-${suffix}@example.com`;
