@@ -105,3 +105,103 @@ body { background-color: var(--aim-night); }
   }
   .aim-welcome { padding-top: clamp(4rem, 14svh, 7rem); }
 }
+
+/* One persistent atmosphere beneath every route. Never put a negative-z image
+   behind opaque nested page backgrounds; retain a dark layer behind text. */
+.aim-lunar-theme {
+  --color-slate-950: var(--aim-night);
+  --color-slate-900: var(--aim-surface);
+  --color-slate-800: hsl(var(--aim-lunar-hue) 20% 23%);
+  --color-slate-700: hsl(var(--aim-lunar-hue) 18% 34%);
+  --color-indigo-950: hsl(var(--aim-lunar-hue) 35% 13%);
+  --color-indigo-900: hsl(var(--aim-lunar-hue) 35% 21%);
+  --color-indigo-800: hsl(var(--aim-lunar-hue) 34% 30%);
+  --color-indigo-700: hsl(var(--aim-lunar-hue) 35% 36%);
+  --color-indigo-600: hsl(var(--aim-lunar-hue) 37% 38%);
+  --color-indigo-500: hsl(var(--aim-lunar-hue) 36% 44%);
+  --color-indigo-400: var(--aim-lilac);
+  --color-indigo-300: var(--aim-lilac);
+  --color-indigo-200: var(--aim-ink);
+  position: relative;
+  color: var(--aim-ink);
+}
+.aim-lunar-theme::before { content: none; }
+.aim-lunar-photo, .aim-lunar-pattern {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.aim-lunar-photo {
+  background-image: var(--aim-fractal-art);
+  background-position: var(--aim-photo-position);
+  filter: var(--aim-photo-filter);
+  opacity: .65;
+  transition: filter 2s ease, background-position 2s ease;
+}
+.aim-lunar-pattern {
+  background-image: linear-gradient(90deg, var(--aim-night), transparent 90%), var(--aim-lunar-pattern);
+  background-position: center;
+  opacity: var(--aim-lunar-glow);
+}
+.aim-lunar-content {
+  position: relative;
+  z-index: 1;
+  min-height: 100svh;
+  padding-bottom: 2.5rem;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--aim-night) 87%, transparent), color-mix(in srgb, var(--aim-night) 30%, transparent));
+}
+.aim-lunar-caption {
+  position: fixed;
+  z-index: 2;
+  bottom: .5rem;
+  left: .75rem;
+  max-width: calc(100% - 1.5rem);
+  padding: .35rem .65rem;
+  border: 1px solid color-mix(in srgb, var(--aim-lilac) 25%, transparent);
+  border-radius: 999px;
+  background: var(--aim-night);
+  color: var(--aim-lilac);
+  font: 500 11px/1.5 system-ui, sans-serif;
+  pointer-events: none;
+}
+/* Existing utility panels inherit the same palette. Keep input and button
+   contrast intact; only large page/card surfaces become translucent. */
+.aim-lunar-theme :is(div, section, main, article, header, aside, nav, footer)[class~='bg-slate-950'] {
+  background-color: color-mix(in srgb, var(--aim-night) 88%, transparent);
+}
+.aim-lunar-theme :is(div, section, main, article, aside)[class~='bg-slate-900'] {
+  background-color: color-mix(in srgb, var(--aim-surface) 88%, transparent);
+}
+.aim-lunar-theme :is(.crystal-hero, .crystal-panel, .crystal-day-summary > div, .crystal-day-summary > button) {
+  background: color-mix(in srgb, var(--aim-surface) 89%, transparent);
+  border-color: color-mix(in srgb, var(--aim-lilac) 28%, var(--aim-night));
+}
+.aim-lunar-theme :is(.crystal-eyebrow, .crystal-hero h1, .crystal-dashboard-nav > button[aria-pressed=true]) { color: var(--aim-lilac); }
+.aim-lunar-theme .aim-signin-sheet { background: color-mix(in srgb, var(--aim-surface) 96%, transparent); border-color: var(--color-slate-700); }
+.aim-lunar-theme .aim-signin-overlay { background: color-mix(in srgb, var(--aim-night) 72%, transparent); }
+.aim-lunar-theme .today-guide {
+  --today-edge: color-mix(in srgb, var(--aim-lilac) 35%, var(--aim-night));
+}
+.aim-lunar-theme .today-guide-stage { background: var(--aim-night); }
+.aim-lunar-theme .today-guide-stage::before {
+  background-image: var(--aim-lunar-pattern), var(--aim-fractal-art);
+  background-position: center, var(--aim-photo-position);
+  filter: var(--aim-photo-filter);
+}
+.aim-lunar-theme .today-guide-stage::after {
+  background: linear-gradient(90deg, var(--aim-night), color-mix(in srgb, var(--aim-night) 85%, transparent) 35%, transparent),
+    linear-gradient(0deg, var(--aim-night), transparent 65%);
+}
+.aim-lunar-theme :is(.today-guide-card, .today-guide-navigation, .today-guide-chapters) {
+  background: color-mix(in srgb, var(--aim-surface) 94%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .aim-lunar-photo { transition: none; }
+}
+@media (max-width: 640px) {
+  .aim-lunar-photo { background-position: 65% center; }
+  .aim-lunar-content { background: color-mix(in srgb, var(--aim-night) 60%, transparent); }
+}
