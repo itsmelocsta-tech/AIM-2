@@ -146,6 +146,24 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
           <AimBrand />
         </div>
 
+        {!scene && <article className="today-guide-first-move" aria-labelledby="today-first-move-title">
+          <div className="today-guide-card-label"><Focus size={17} aria-hidden="true" />
+            {firstTask ? 'Next move' : tasksComplete ? 'Priorities complete' : 'Start here'}
+          </div>
+          <h2 id="today-first-move-title">{firstTask?.task || (tasksComplete
+            ? 'You finished today’s priorities.'
+            : 'Choose one priority for today.')}</h2>
+          {firstTask?.timeEstimate && <p className="today-guide-estimate"><Clock3 size={14} aria-hidden="true" />{firstTask.timeEstimate}</p>}
+          {!firstTask && <p>{tasksComplete ? 'Review your progress or make room for what’s next.' : 'Start with one thing that would make today better.'}</p>}
+          {firstTask?.description && <details className="today-guide-detail">
+            <summary>How to start <ChevronDown size={16} aria-hidden="true" /></summary>
+            <p>{firstTask.description}</p>
+          </details>}
+          {onOpenPlan && <button type="button" className="today-guide-primary" onClick={() => openPlan(firstTask?.id)}>
+            {firstTask ? 'Open this task' : tasksComplete ? 'Review my plan' : 'Open my plan'} <ArrowRight size={16} aria-hidden="true" />
+          </button>}
+        </article>}
+
         {scene && <div className="today-guide-scene" key={chapter} data-opening={chapter === 0}>
           <div className="today-guide-heading">
             <h1 ref={heading} tabIndex={-1}><span>{scene.title}</span><em>{scene.accent}</em></h1>
@@ -189,7 +207,7 @@ export function TodayGuide({ plan, onOpenPlan }: { key?: string; plan: DailyPlan
             {soundLabel}
           </button>
           {!scene && <button type="button" className="today-guide-open" onClick={() => selectChapter(0, false)}>Read guide <ArrowRight size={16} aria-hidden="true" /></button>}
-          {onOpenPlan && <button type="button" className="today-guide-open" onClick={() => openPlan()}>Open today’s plan <ArrowRight size={16} aria-hidden="true" /></button>}
+          {onOpenPlan && (scene || firstTask) && <button type="button" className="today-guide-open" onClick={() => openPlan()}>Open today’s plan <ArrowRight size={16} aria-hidden="true" /></button>}
         </div>
         <p className="today-guide-message" role="status">{playback === 'loading' ? 'Getting the voice ready…'
           : playback === 'error' ? 'The audio couldn’t play. Try again, or read the guide.' : onOpenPlan ? '' : 'Sample plan'}</p>

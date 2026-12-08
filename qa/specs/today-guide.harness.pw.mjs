@@ -8,6 +8,12 @@ test('Today shows the saved next action and lets the user explore the whole plan
   expect(await page.locator('.aim-fractal-shell').evaluate(shell => getComputedStyle(shell, '::before').backgroundImage)).toContain('aim-today-fractal.jpg');
   const guide = page.getByRole('region', { name: 'Today’s plan guide' });
   await expect(guide.getByRole('heading', { level: 1 })).toHaveCount(0);
+  await expect(guide.getByRole('heading', { name: 'Draft the opening page' })).toBeInViewport({ ratio: 1 });
+  await expect(guide.getByRole('button', { name: 'Open this task' })).toBeInViewport({ ratio: 1 });
+  expect(await guide.locator('audio').evaluate(track => track.paused)).toBe(true);
+  await guide.getByText('How to start').click();
+  await expect(guide.getByText('Write one paragraph before editing.')).toBeVisible();
+  await guide.getByText('How to start').click();
   await guide.getByRole('button', { name: 'Read guide' }).click();
   await expect(guide.getByRole('heading', { level: 1 })).toBeFocused();
   await expect(guide.getByRole('heading', { name: /Your next move,.*in focus\./ })).toBeVisible();
@@ -30,6 +36,9 @@ test('Today shows the saved next action and lets the user explore the whole plan
   await expect(page.getByLabel('Navigation destination')).toHaveText('planner');
   await page.getByRole('button', { name: 'Complete fixture task' }).click();
   await page.getByRole('button', { name: 'Back to Today' }).click();
+  await expect(guide.getByRole('heading', { name: 'You finished today’s priorities.' })).toBeVisible();
+  await expect(guide.getByRole('button', { name: 'Review my plan' })).toBeVisible();
+  await expect(guide.getByRole('button', { name: 'Open this task' })).toHaveCount(0);
   await guide.getByRole('button', { name: 'Read guide' }).click();
   await guide.getByRole('button', { name: 'Priorities' }).click();
   await expect(guide.getByText('2 of 2 complete')).toBeVisible();
@@ -44,7 +53,6 @@ test('Today opens the full plan immediately and takes the keyboard to the exact 
   await guide.getByRole('button', { name: 'Open today’s plan' }).click();
   await expect(page.getByRole('heading', { name: 'Your daily plan' })).toBeVisible();
   await page.getByRole('button', { name: 'Back to Today' }).click();
-  await guide.getByRole('button', { name: 'Read guide' }).click();
   await testInfo.attach('today-open-this-task.png', { body: await guide.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
   await guide.getByRole('button', { name: 'Open this task' }).focus();
   await page.keyboard.press('Enter');

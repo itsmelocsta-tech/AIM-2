@@ -40,13 +40,51 @@
 .today-guide-stage[data-intro='true'] {
   display: flex;
   flex-direction: column;
-  min-height: clamp(370px, 44vw, 500px);
+  min-height: 0;
+  gap: 14px;
   border-radius: 26px;
 }
 .today-guide-stage[data-intro='true']::after {
-  background: linear-gradient(0deg, #160d22 0%, #160d2288 20%, transparent 52%);
+  background: linear-gradient(90deg, #160d22c9, #160d221f 100%), linear-gradient(0deg, #160d22 0%, transparent 45%);
 }
-.today-guide-stage[data-intro='true'] .today-guide-actions { margin-top: auto; }
+/* The opening is useful without a scroll or an audio play. Keep the fractal
+   visible beside the task on wide layouts and behind an opaque card on phones. */
+.today-guide-first-move {
+  min-width: 0;
+  width: min(100%, 34rem);
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid #8f739d;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #291c36f5, #1f172cf5);
+  box-shadow: 0 14px 32px #09061266;
+  overflow-wrap: anywhere;
+}
+.today-guide-first-move .today-guide-card-label { margin-bottom: 7px; }
+.today-guide-first-move h2 {
+  margin: 0 0 8px;
+  color: var(--today-ink);
+  font-size: clamp(1.25rem, 4vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.18;
+}
+.today-guide-first-move p { margin: 0; color: var(--today-muted); font-size: .9rem; line-height: 1.5; }
+.today-guide-first-move .today-guide-detail p { white-space: pre-line; }
+.today-guide .today-guide-primary {
+  margin-top: 9px;
+  padding: 0 14px;
+  background: var(--aim-lilac);
+  color: #21112d;
+}
+.today-guide .today-guide-primary:hover { background: #f0dcff; }
+.today-guide-stage[data-intro='true'] .today-guide-listen {
+  padding: 0 11px;
+  border-color: #9f7ab5;
+  background: #2b1c38;
+  color: var(--today-ink);
+}
+.today-guide-stage[data-intro='true'] .today-guide-listen:hover { background: #422851; }
+.today-guide-stage[data-intro='true'] .today-guide-message { margin-top: -7px; }
+.today-guide-stage[data-intro='true'] .today-guide-message:empty { display: none; }
 .today-guide-stage[data-paused='true'] .today-guide-scene * { animation-play-state: paused; }
 
 .today-guide-topline, .today-guide-topline > span, .today-guide-actions,
