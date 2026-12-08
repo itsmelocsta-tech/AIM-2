@@ -131,12 +131,11 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
       },
       (listening) => {
         setIsVoiceListening(listening);
-      }
+      },
+      setMicErrorMessage
     );
 
-    if (started) {
-      setIsVoiceListening(true);
-    } else {
+    if (!started) {
       setMicErrorMessage('Voice dictation is unavailable in this browser. Please type below.');
     }
   };
