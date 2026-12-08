@@ -27,8 +27,13 @@ test('selection sends the selected voice identity and recovers for another previ
   await expect(page.getByText(/Natural voice is temporarily unavailable/)).toBeVisible();
   await page.locator('#aim-voice-accent-midwestern').click();
   await page.locator('#aim-voice-preview-toggle-btn').click();
-  await expect.poll(() => requests.length).toBe(2);
-  expect(requests.map(x => x.voiceProfileId)).toEqual(['feminine_southern', 'feminine_midwestern']);
+  // The retry cap is one extra request using the same selected voice.
+  await expect.poll(() => requests.map(x => x.voiceProfileId)).toEqual([
+    'feminine_southern', 'feminine_southern',
+    'feminine_midwestern', 'feminine_midwestern',
+  ]);
+  await expect(page.getByText(/Natural voice is temporarily unavailable/)).toBeVisible();
+  expect(requests).toHaveLength(4);
   expect(await page.evaluate(() => window.deviceVoiceCalls)).toBe(0);
 });
 for (const legacy of [false, true]) {

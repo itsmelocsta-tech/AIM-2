@@ -197,13 +197,12 @@ test('language setup requires a new mic tap and denied permission does not trigg
 
 test('a Chromium embed that blocks the microphone points to standalone AIM', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Only Chromium exposes the tested effective document policy.');
-  await page.evaluate(() => {
-    const frame = document.createElement('iframe');
-    frame.title = 'Blocked AIM microphone';
-    frame.allow = "microphone 'none'";
-    frame.src = '/qa/dictation-harness/';
-    document.body.prepend(frame);
-  });
+  // An inert host page avoids letting the outer app's open dialog cover the iframe.
+  await page.route('**/qa/blocked-mic-host.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<!doctype html><title>Test host</title><iframe title="Blocked AIM microphone" allow="microphone 'none'" src="/qa/dictation-harness/?embedded=1" style="width:100%;height:95vh;border:0"></iframe>`,
+  }));
+  await page.goto('/qa/blocked-mic-host.html');
   const frame = page.frameLocator('iframe[title="Blocked AIM microphone"]');
   await frame.getByRole('button', { name: /Speak into Capture/ }).click();
   await expect(frame.getByRole('alert')).toContainText('Open AIM directly in Chrome or Edge');
