@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -31,7 +31,7 @@ jobs:
         run: |
           echo "QA runner: Playwright; tested head: ${{ github.event.pull_request.head.sha || github.sha }}" >> "$GITHUB_STEP_SUMMARY"
           echo "Dashboard plus Adaptive Atmosphere: local preferences, organic geometry, saturation, reduced motion, three opt-in sounds, offline signal metrics, nine research links, errors and account-isolation fixture; real optics API, export and private-route boundary; phone and desktop. No account data, AI calls or purchases. Deployed verification is separate." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: crystal-dashboard-${{ github.event.pull_request.head.sha || github.sha }}
@@ -49,13 +49,13 @@ jobs:
       deployments: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ env.AIM_TESTED_SHA }}
           persist-credentials: false
       - name: Resolve exact-head READY Vercel preview
         id: preview
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const sha = process.env.AIM_TESTED_SHA;
@@ -99,7 +99,7 @@ jobs:
           echo "Deployed My day account state remains unverified; the local fixture is separate. Protection preserved; no secrets or authentication state uploaded." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload public-only live evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: crystal-dashboard-live-${{ env.AIM_TESTED_SHA }}
           path: |

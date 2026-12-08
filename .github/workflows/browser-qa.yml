@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ env.AIM_TESTED_SHA }}
           persist-credentials: false
@@ -44,7 +44,7 @@ jobs:
           echo "Component harness only: Premium dialog, billing-disabled state, access fixtures, phone and desktop bounds. Does not verify live Firebase/Gemini or a signed-in user." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload fictional component evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: playwright-premium-harness-${{ env.AIM_TESTED_SHA }}
           path: |
@@ -63,13 +63,13 @@ jobs:
       deployments: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ env.AIM_TESTED_SHA }}
           persist-credentials: false
       - name: Resolve exact-head READY Vercel preview
         id: preview
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const sha = process.env.AIM_TESTED_SHA;
@@ -107,19 +107,48 @@ jobs:
         env:
           AIM_PREVIEW_URL: ${{ steps.preview.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      - name: Confirm disposable accounts use only staging Firebase
+        id: staging-firebase
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          AIM_PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        with:
+          script: |
+            const { readFileSync } = require('node:fs');
+            const expected = 'aim-2-staging';
+            core.setOutput('verified', 'false');
+            const config = JSON.parse(readFileSync('firebase-applet-config.json', 'utf8'));
+            if (config.projectId !== expected) {
+              await core.summary.addRaw('Signed-in suites not run: committed Firebase SDK config is not staging. Public and fixture QA only.').write();
+              return;
+            }
+            const headers = {};
+            if (process.env.VERCEL_AUTOMATION_BYPASS_SECRET) {
+              headers['x-vercel-protection-bypass'] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+            }
+            const response = await fetch(new URL('/api/health', process.env.AIM_PREVIEW_URL), {
+              headers, redirect: 'error', signal: AbortSignal.timeout(10000),
+            });
+            if (!response.ok || (await response.json()).firebaseProjectId !== expected) {
+              throw new Error('BLOCKED: exact-head preview did not identify the staging Firebase project.');
+            }
+            core.setOutput('verified', 'true');
       - name: Verify signed-in atmosphere settings with disposable Firebase accounts
+        if: steps.staging-firebase.outputs.verified == 'true'
         working-directory: qa
         run: npx playwright test --config=atmosphere-live.config.mjs
         env:
           AIM_PREVIEW_URL: ${{ steps.preview.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - name: Record authenticated scope
-        if: always()
+        if: always() && steps.staging-firebase.outputs.verified == 'true'
         run: |
           echo "Signed-in atmosphere scope: real email sessions with disposable fictional completed profiles; Settings navigation, calibration, local persistence, reset/delete and account isolation." >> "$GITHUB_STEP_SUMMARY"
           echo "Separate unverified paths: real onboarding/AI plan generation, Premium execution, rerouting, opportunities and Google OAuth. Seeded profiles are test setup, not generated plans." >> "$GITHUB_STEP_SUMMARY"
           echo "Protection preserved. No credentials, account screenshots, traces, video or authentication state uploaded; only cropped atmosphere panels." >> "$GITHUB_STEP_SUMMARY"
       - name: Run full disposable-email journey
+        if: steps.staging-firebase.outputs.verified == 'true'
         working-directory: qa
         run: npm run test:journey
         env:
@@ -128,7 +157,7 @@ jobs:
           AIM_ALLOW_DISPOSABLE_ACCOUNT: 'true'
       - name: Upload public-only live evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: playwright-live-public-${{ env.AIM_TESTED_SHA }}
           path: |

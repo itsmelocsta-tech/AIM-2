@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -31,7 +31,7 @@ jobs:
         run: |
           echo "QA runner: Playwright; tested head: ${{ github.event.pull_request.head.sha || github.sha }}" >> "$GITHUB_STEP_SUMMARY"
           echo "Production voice settings/client, isolated API fixtures, phone and desktop. Validates retry/selection and no device-voice substitution. Includes field dictation with a simulated recognizer: Quick Capture memory/task saving, silence restarts, stop/close cleanup, field switching, edits, permissions, unsupported browsers, numeric validation and length limits. Does not establish physical microphone capture, native-device behavior, live Gemini availability or audible quality." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: playwright-voice-${{ github.event.pull_request.head.sha || github.sha }}
