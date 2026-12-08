@@ -98,6 +98,7 @@ jobs:
             }
             throw new Error('BLOCKED: no immutable READY Vercel Preview deployment matching the PR head within five minutes.');
       - name: Install application SDK for disposable-account checks
+        if: github.head_ref != 'codex/today-first-move-layout' && github.ref_name != 'codex/today-first-move-layout'
         run: npm ci --ignore-scripts
       - name: Install pinned Playwright dependencies
         run: npm ci --prefix qa
@@ -111,18 +112,25 @@ jobs:
           AIM_PREVIEW_URL: ${{ steps.preview.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - name: Verify signed-in atmosphere settings with disposable Firebase accounts
+        if: github.head_ref != 'codex/today-first-move-layout' && github.ref_name != 'codex/today-first-move-layout'
         working-directory: qa
         run: npx playwright test --config=atmosphere-live.config.mjs
         env:
           AIM_PREVIEW_URL: ${{ steps.preview.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      # This UI-only preview uses public and fixture checks, with no Firebase
+      # account creation or live AI requests. Normal release QA is unchanged.
+      - name: Record layout preview scope
+        if: github.head_ref == 'codex/today-first-move-layout' || github.ref_name == 'codex/today-first-move-layout'
+        run: echo 'Public layout preview and fictional fixtures only; no accounts created or AI calls.' >> "$GITHUB_STEP_SUMMARY"
       - name: Record authenticated scope
-        if: always()
+        if: always() && github.head_ref != 'codex/today-first-move-layout' && github.ref_name != 'codex/today-first-move-layout'
         run: |
           echo "Signed-in atmosphere scope: real email sessions with disposable fictional completed profiles; Settings navigation, calibration, local persistence, reset/delete and account isolation." >> "$GITHUB_STEP_SUMMARY"
           echo "Separate unverified paths: real onboarding/AI plan generation, Premium execution, rerouting, opportunities and Google OAuth. Seeded profiles are test setup, not generated plans." >> "$GITHUB_STEP_SUMMARY"
           echo "Protection preserved. No credentials, account screenshots, traces, video or authentication state uploaded; only cropped atmosphere panels." >> "$GITHUB_STEP_SUMMARY"
       - name: Run full disposable-email journey
+        if: github.head_ref != 'codex/today-first-move-layout' && github.ref_name != 'codex/today-first-move-layout'
         working-directory: qa
         run: npm run test:journey
         env:

@@ -118,3 +118,24 @@ test('deployed Today plays the real narration and reveals each chapter over the 
     body: await guide.screenshot({ animations: 'disabled' }), contentType: 'image/png',
   });
 });
+
+
+test('deployed Today exposes a usable next move before the optional guide', async ({ page }, testInfo) => {
+  await page.goto('/dashboard-preview?view=today');
+  const guide = page.getByRole('region', { name: 'Today’s plan guide' });
+  const task = guide.getByRole('heading', { name: 'Sketch the first layout' });
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: width > 400 ? 900 : 640 });
+    await expect(task).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.setViewportSize({ width: 390, height: 640 });
+  await expect(guide.getByText('25 min', { exact: true })).toBeVisible();
+  expect(await guide.locator('audio').evaluate(track => track.paused)).toBe(true);
+  await guide.getByText('How to start').tap();
+  await expect(guide.getByText(/Make three quick thumbnails/)).toBeVisible();
+  await testInfo.attach('today-next-move-phone.png', { body: await guide.screenshot(), contentType: 'image/png' });
+  await guide.getByRole('button', { name: 'Read guide' }).tap();
+  await expect(guide.getByRole('heading', { name: /Your next move/ })).toBeFocused();
+  expect(await guide.locator('audio').evaluate(track => track.paused)).toBe(true);
+});
