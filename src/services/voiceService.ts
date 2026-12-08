@@ -58,6 +58,17 @@ const clientAudioCache = new Map<string, { audioUrl: string; spokenText: string;
 const MAX_CLIENT_CACHE = 50;
 
 let microphoneOwner: VoiceEngine | null = null;
+// Only prefer local recognition after the browser's online recognizer fails.
+// Keep this in memory; it is a capability hint, not a saved user preference.
+let preferLocalDictation = false;
+const DICTATION_LANGUAGE = 'en-US';
+const localDictationOptions = { langs: [DICTATION_LANGUAGE], processLocally: true };
+const recognitionServiceErrors = new Set(['service-not-allowed', 'language-not-supported', 'network']);
+function dictationServiceHelp() {
+  return typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
+    ? 'The browser speech service is unavailable. Click a text field and press Windows + H to dictate, or type.'
+    : 'The browser speech service is unavailable. Try your keyboard’s microphone, or type.';
+}
 let speakerOwner: VoiceEngine | null = null;
 
 function clearClientVoiceCache(): void {
@@ -115,72 +126,136 @@ export class VoiceEngine {
 
   constructor() {
     this.loadPreferences();
-
     if (typeof window !== 'undefined') {
-      const SpeechRecognition =
-        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
-        this.recognition = new SpeechRecognition();
-        this.recognition.continuous = true;
-        this.recognition.interimResults = true;
-        this.recognition.lang = 'en-US';
+      this.recognitionClass = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      this.recognition = this.createRecognizer(false);
+    }
+  }
 
-        this.recognition.onstart = () => {
-          this.setVoiceState('listening');
-        };
+  private recognitionClass: any = null;
+  private attempt = 0;
+  private localTried = false;
+  private recovering = false;
 
-        this.recognition.onresult = (event: any) => {
-          if (!this.keepListening) return;
-          // This list is a snapshot, not a batch of new words. Some Android
-          // recognizers put growing hypotheses in separate entries, even final
-          // ones. Rebuild from the snapshot and merge their overlapping words.
-          let sessionText = '';
-          for (let i = 0; i < event.results.length; i++) {
-            sessionText = this.appendRecognitionText(sessionText, event.results[i][0]?.transcript || '');
-          }
-          this.currentRecognitionSessionText = sessionText;
-          const transcript = this.appendRecognitionText(this.recognitionFinalText, this.currentRecognitionSessionText);
-          if (transcript) this.onResultCallback?.(transcript);
-          this.setVoiceState('listening');
-        };
-
-        this.recognition.onend = () => {
-          if (this.keepListening) {
-            // Preserve the last visible words, including interim speech if a mobile
-            // browser ends without a final event, before restarting after silence.
-            if (this.currentRecognitionSessionText) {
-              this.recognitionFinalText = this.appendRecognitionText(this.recognitionFinalText, this.currentRecognitionSessionText);
-              this.currentRecognitionSessionText = '';
-            }
-            this.recognitionRestartTimer = setTimeout(() => {
-              if (!this.keepListening) return;
-              try { this.recognition.start(); }
-              catch (err) {
-                console.warn('[VoiceEngine] Recognition restart failed:', err);
-                this.keepListening = false;
-                this.setVoiceState('error');
-                this.onRecognitionError?.('Microphone stopped. Tap the microphone to try again.');
-                this.recognitionStateCallback?.(false);
-              }
-            }, 250);
-          } else {
-            this.setVoiceState('idle');
-            this.recognitionStateCallback?.(false);
-          }
-        };
-
-        this.recognition.onerror = (e: any) => {
-          console.warn('[VoiceEngine] Speech recognition error:', e.error);
-          if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported', 'network', 'aborted'].includes(e.error)) {
-            this.keepListening = false;
-            this.setVoiceState('error');
-            this.onRecognitionError?.(e.error === 'not-allowed' || e.error === 'service-not-allowed'
-              ? 'Microphone access is unavailable. Allow microphone access in your browser or device settings, then try again.'
-              : 'Microphone unavailable. Check your microphone and try again.');
-            this.recognitionStateCallback?.(false);
-          }
-        };
+  private createRecognizer(local: boolean) {
+    if (!this.recognitionClass) return null;
+    let recognition: any;
+    try {
+      recognition = new this.recognitionClass();
+      if (local) recognition.processLocally = true;
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = DICTATION_LANGUAGE;
+    } catch {
+      return null;
+    }
+    const isCurrent = () => this.keepListening && this.recognition === recognition;
+    recognition.onstart = () => { if (isCurrent()) this.setVoiceState('listening'); };
+    recognition.onresult = (event: any) => {
+      if (!isCurrent() || this.recovering) return;
+      // Results are a snapshot. Merge overlapping hypotheses from Android.
+      let sessionText = '';
+      for (let i = 0; i < event.results.length; i++) {
+        sessionText = this.appendRecognitionText(sessionText, event.results[i][0]?.transcript || '');
       }
+      this.currentRecognitionSessionText = sessionText;
+      const transcript = this.appendRecognitionText(this.recognitionFinalText, sessionText);
+      if (transcript) this.onResultCallback?.(transcript);
+      this.setVoiceState('listening');
+    };
+    recognition.onend = () => {
+      if (!isCurrent() || this.recovering) return;
+      this.preserveRecognitionText();
+      clearTimeout(this.recognitionRestartTimer ?? undefined);
+      this.recognitionRestartTimer = setTimeout(() => {
+        if (!isCurrent() || this.recovering) return;
+        try { recognition.start(); }
+        catch { this.finishRecognitionError('Microphone stopped. Tap the microphone to try again.'); }
+      }, 250);
+    };
+    recognition.onerror = (event: { error: string }) => {
+      if (!isCurrent() || this.recovering) return;
+      const error = event.error;
+      if (!local && recognitionServiceErrors.has(error)) {
+        void this.tryLocalRecognition(false);
+      } else if (error === 'not-allowed') {
+        this.finishRecognitionError('Allow microphone access for this AIM site in your browser and Windows or device settings, then try again.');
+      } else if (error === 'audio-capture') {
+        this.finishRecognitionError('The browser could not open your microphone. Check the selected input device and microphone access, then try again.');
+      } else if (recognitionServiceErrors.has(error)) {
+        preferLocalDictation = false;
+        this.finishRecognitionError(dictationServiceHelp());
+        this.recognition = this.createRecognizer(false);
+      } else if (error === 'aborted') {
+        this.finishRecognitionError('The browser stopped dictation. Tap the microphone to try again.');
+      }
+    };
+    return recognition;
+  }
+
+  private preserveRecognitionText() {
+    this.recognitionFinalText = this.appendRecognitionText(this.recognitionFinalText, this.currentRecognitionSessionText);
+    this.currentRecognitionSessionText = '';
+  }
+
+  private finishRecognitionError(message: string) {
+    // Invalidate pending availability checks before stopping. Tell the
+    // consumer about the failure before resetting its per-field attempt.
+    this.onRecognitionError?.(message);
+    this.stopListening();
+    this.setVoiceState('error');
+  }
+
+  private async tryLocalRecognition(allowInstall: boolean) {
+    const api = this.recognitionClass;
+    if (this.localTried || typeof api?.available !== 'function' ||
+      !this.recognition || !('processLocally' in this.recognition)) {
+      preferLocalDictation = false;
+      this.finishRecognitionError(dictationServiceHelp());
+      return;
+    }
+    this.localTried = true;
+    this.recovering = true;
+    const attempt = this.attempt;
+    const current = () => this.keepListening && this.attempt === attempt && microphoneOwner === this;
+    let status: string;
+    try { status = await api.available(localDictationOptions); }
+    catch { status = 'unavailable'; }
+    if (!current()) return;
+    if ((status === 'downloadable' || status === 'downloading') && typeof api.install === 'function') {
+      preferLocalDictation = true;
+      if (!allowInstall) {
+        this.finishRecognitionError('The browser speech service is unavailable. Tap the mic again to set up on-device English dictation.');
+        return;
+      }
+      let installed = false;
+      try { installed = await api.install(localDictationOptions); }
+      catch { /* The browser may block the language download. */ }
+      if (!current()) return;
+      preferLocalDictation = installed;
+      this.finishRecognitionError(installed ? 'On-device dictation is ready. Tap the mic to speak.' : dictationServiceHelp());
+      return;
+    }
+    if (status !== 'available') {
+      preferLocalDictation = false;
+      this.finishRecognitionError(dictationServiceHelp());
+      return;
+    }
+    this.preserveRecognitionText();
+    const previous = this.recognition;
+    const localRecognizer = this.createRecognizer(true);
+    if (!localRecognizer) {
+      preferLocalDictation = false;
+      this.finishRecognitionError(dictationServiceHelp());
+      return;
+    }
+    this.recognition = localRecognizer;
+    try { previous.abort?.(); } catch { /* It may have already ended. */ }
+    this.recovering = false;
+    preferLocalDictation = true;
+    try { localRecognizer.start(); }
+    catch {
+      this.finishRecognitionError('On-device dictation is ready. Tap the mic again, or use your keyboard to dictate.');
     }
   }
 
@@ -763,26 +838,34 @@ export class VoiceEngine {
     this.recognitionFinalText = '';
     this.currentRecognitionSessionText = '';
     this.keepListening = true;
+    this.attempt++;
+    this.localTried = false;
+    this.recovering = false;
     if (this.recognitionRestartTimer) clearTimeout(this.recognitionRestartTimer);
 
     try {
       this.stopSpeaking(true);
       this.setVoiceState('requesting_permission');
-      this.recognition.start();
-      if (onStateChange) onStateChange(true);
+      if (preferLocalDictation && typeof this.recognitionClass?.available === 'function') {
+        onStateChange?.(true);
+        void this.tryLocalRecognition(true);
+      } else {
+        // Mark active before invoking a browser which may report an immediate failure.
+        onStateChange?.(true);
+        this.recognition.start();
+      }
       return true;
-    } catch (e) {
-      console.warn('[VoiceEngine] Failed to start speech recognition:', e);
-      this.keepListening = false;
-      this.setVoiceState('error');
-      if (onStateChange) onStateChange(false);
-      return false;
+    } catch {
+      this.finishRecognitionError('The browser could not start your microphone. Check the site microphone permission or try again.');
+      return true; // Error already delivered through the microphone callback.
     }
   }
 
   public stopListening(): void {
     if (microphoneOwner === this) microphoneOwner = null;
     this.keepListening = false;
+    this.attempt++;
+    this.recovering = false;
     if (this.recognitionRestartTimer) clearTimeout(this.recognitionRestartTimer);
     this.recognitionRestartTimer = null;
     if (this.recognition) {

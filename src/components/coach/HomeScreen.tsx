@@ -326,7 +326,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         },
         (listening) => {
           setVoiceState(listening ? 'listening' : 'idle');
-        }
+        },
+        message => onToast(message)
       );
       if (!started) {
         setVoiceState('idle');

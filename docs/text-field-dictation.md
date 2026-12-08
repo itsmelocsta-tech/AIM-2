@@ -15,3 +15,5 @@ Acceptance and regression checks:
 - Existing Quality Gate and other affected browser suites remain required. Local type checks, 171 unit tests and production build passed before the first push.
 
 Design reference: https://www.figma.com/design/bkpDV0yonvzZeuaK4Q4v5G?node-id=12-2 . File structure was inspected. Detailed review and deployment comparison are BLOCKED by the connected Figma Starter MCP call limit; no upgrade was made. Commit-bound preview, CI results and screenshots belong in PR #37. Simulated recognition does not prove physical audio capture or Android device behavior. Preserve unrelated working features and the existing release gates.
+
+If the browser's online recognizer fails, AIM checks for on-device US English recognition. If the browser already has the language pack, dictation continues on-device and keeps the visible draft. If setup is available, a separate microphone tap requests the browser's language pack; no pack downloads on an automatic retry. An explicit microphone denial never bypasses permission. This change adds no recording or transcription endpoint and leaves natural voice playback unchanged.
