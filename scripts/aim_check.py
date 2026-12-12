@@ -1,4 +1,7 @@
-"""AIM: python3 scripts/aim_check.py pilot | check evidence.json | test
+"""Run one participant per invocation: python3 scripts/aim_check.py run
+Results stay in ~/.aim-first-action-v1.json. Use one facilitator machine.
+Run bundle FILE.aab to measure local uncompressed DEX bytes.
+AIM: python3 scripts/aim_check.py pilot | check evidence.json | test
 Pilot: randomly assign 20 first-time testers in pairs. A: usual entry.
 B: facilitator first shows the next unfinished action and duration from the
 same plan. Start timer at entry. Record seconds to start the correct action
@@ -75,6 +78,57 @@ def score(rows):
         totals[arm]=sum(t is not None and t<=60 for t in times)
     return totals,totals['B']-totals['A']>=2
 
+def run():
+    from pathlib import Path
+    from time import monotonic
+    import tempfile, os
+    from contextlib import contextmanager
+    target = Path.home()/'.aim-first-action-v1.json'
+    template = Path(__file__).resolve().parents[1]/'docs'/'pilot-assignment.json'
+    @contextmanager
+    def session():
+        lock = target.with_suffix('.lock')
+        lock.mkdir()
+        try:
+            yield
+        finally:
+            lock.rmdir()
+    with session():
+        original = json.loads(template.read_text())
+        rows = json.loads(target.read_text()) if target.exists() else original
+        require(len(rows)==len(original)==20 and all(
+            a['arm']==b['arm'] and a['slot']==b['slot']
+            for a,b in zip(rows, original)), 'assignment mismatch')
+        row = next((r for r in rows if r['seconds']=='pending'),None)
+        if row is None:
+            print(score(rows))
+            return
+        print('Slot', row['slot'], row['arm'], 'Use the same test plan with one unfinished priority.')
+        print('Normal entry.' if row['arm']=='A' else 'At entry show the next action and duration.')
+        input('Press Enter at entry. ')
+        start = monotonic()
+        answer = input('Enter at correct start; x for abandonment; q to cancel. ')
+        elapsed = monotonic()-start
+        if answer not in ('','x'):
+            print('Cancelled; no record.')
+            return
+        row['seconds'] = elapsed if answer=='' and elapsed<=60 else None
+        with tempfile.NamedTemporaryFile('w',dir=target.parent,delete=False) as f:
+            json.dump(rows,f)
+        os.replace(f.name,target)
+        print('Saved',row['slot'],'of 20')
+        if row['slot']==20:
+            print(score(rows))
+
+def bundle(path):
+    from zipfile import ZipFile
+    with ZipFile(path) as z:
+        require('BundleConfig.pb' in z.namelist(),'expected Android App Bundle')
+        size = sum(i.file_size for i in z.infolist()
+                   if '/dex/' in i.filename and i.filename.endswith('.dex'))
+        require(size>0,'no DEX')
+        print('Local uncompressed DEX bytes:',size,'Verify size and coverage in Play.')
+
 def test():
     today=date.today()
     x=dict(package='app.aim.lifeos',versionCode=1,dexMB=11,obfuscation=25,
@@ -102,7 +156,11 @@ def test():
 if __name__=='__main__':
     try:
         cmd=sys.argv[1]
-        if cmd=='test':
+        if cmd=='run':
+            run()
+        elif cmd=='bundle':
+            bundle(sys.argv[2])
+        elif cmd=='test':
             test()
         elif cmd=='pilot':
             print(json.dumps(pilot(),indent=2))
@@ -118,5 +176,5 @@ if __name__=='__main__':
                 sys.exit(int(bool(result)))
         else:
             print(__doc__)
-    except (ValueError,KeyError,IndexError,TypeError,OSError) as e:
+    except (EOFError,ValueError,KeyError,IndexError,TypeError,OSError) as e:
         sys.exit('BLOCKED: '+str(e))
