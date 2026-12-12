@@ -69,7 +69,7 @@ body { background-color: var(--aim-night); }
 .aim-welcome button:hover { background: #f0dcff; }
 .aim-welcome button:focus-visible { outline: 2px solid var(--aim-gold); outline-offset: 4px; }
 
-.aim-signin-overlay { background: #120919ad; backdrop-filter: blur(5px); }
+.aim-signin-overlay { background: #120919ad; backdrop-filter: blur(2px); }
 .aim-signin-sheet { background: #281b35; border-color: #674e7b; }
 
 @media (max-width: 640px) {
@@ -119,15 +119,13 @@ body { background-color: var(--aim-night); }
 .aim-lunar-content {
   position: relative;
   z-index: 1;
-  min-height: 100svh;
-  padding-bottom: 2.5rem;
+  min-height: calc(100svh - 3rem);
   background: linear-gradient(90deg, color-mix(in srgb, var(--aim-night) 87%, transparent), color-mix(in srgb, var(--aim-night) 30%, transparent));
 }
 .aim-lunar-caption {
-  position: fixed;
-  z-index: 2;
-  bottom: max(.5rem, env(safe-area-inset-bottom));
-  left: .75rem;
+  position: relative;
+  width: fit-content;
+  margin: .5rem auto max(.5rem, env(safe-area-inset-bottom));
   max-width: calc(100% - 1.5rem);
   padding: .35rem .65rem;
   border: 1px solid color-mix(in srgb, var(--aim-lilac) 25%, transparent);
@@ -151,7 +149,7 @@ body { background-color: var(--aim-night); }
 }
 .aim-lunar-theme :is(.crystal-eyebrow, .crystal-hero h1, .crystal-dashboard-nav > button[aria-pressed=true]) { color: var(--aim-lilac); }
 .aim-lunar-theme .aim-signin-sheet { background: color-mix(in srgb, var(--aim-surface) 96%, transparent); border-color: var(--color-slate-700); }
-.aim-lunar-theme .aim-signin-overlay { background: color-mix(in srgb, var(--aim-night) 72%, transparent); }
+.aim-lunar-theme .aim-signin-overlay { background: color-mix(in srgb, var(--aim-night) 48%, transparent); }
 @media (prefers-reduced-motion: reduce) {
   .aim-lunar-photo { transition: none; }
 }
@@ -162,3 +160,6 @@ body { background-color: var(--aim-night); }
 
 .aim-lunar-theme main.min-h-screen.bg-slate-950 { background-color: transparent; }
 .aim-lunar-theme:has(.aim-signin-overlay) .aim-lunar-caption { visibility: hidden; }
+
+.aim-lunar-content #aim-app-root { min-height: calc(100svh - 3rem); }
+.aim-lunar-theme { display: flow-root; }

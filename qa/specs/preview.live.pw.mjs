@@ -68,6 +68,9 @@ test('persistent artwork loads on entry and survives sign-in overlay and resume'
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(page.getByRole('button', {name:'Get started'})).toBeVisible();
+    const footer = await page.getByRole('contentinfo').boundingBox();
+    const caption = await page.locator('.aim-lunar-caption').boundingBox();
+    expect(caption.y).toBeGreaterThanOrEqual(footer.y + footer.height);
     await page.screenshot({path:testInfo.outputPath('moon-' + width + '.png')});
   }
   await page.getByRole('button', {name:'Get started'}).click();
