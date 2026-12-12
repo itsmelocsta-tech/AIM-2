@@ -53,3 +53,28 @@ test('deployed API is healthy and rejects unauthenticated Premium operations', a
     expect(response.status(), `${route} must require Firebase authentication`).toBe(401);
   }
 });
+
+test('persistent artwork loads on entry and survives sign-in overlay and resume', async ({ page }, testInfo) => {
+  await requireAim(page);
+  const photo = page.locator('.aim-lunar-photo');
+  await expect(photo).toHaveCount(1);
+  await expect(photo).toHaveCSS('background-image', /aim-today-fractal\.jpg/);
+  await photo.evaluate(async el => {
+    const img = new Image();
+    img.src = getComputedStyle(el).backgroundImage.split('"')[1];
+    await img.decode();
+  });
+  const layer = await photo.elementHandle();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByRole('button', {name:'Get started'})).toBeVisible();
+    const footer = await page.getByRole('contentinfo').boundingBox();
+    const caption = await page.locator('.aim-lunar-caption').boundingBox();
+    expect(caption.y).toBeGreaterThanOrEqual(footer.y + footer.height);
+    await page.screenshot({path:testInfo.outputPath('moon-' + width + '.png')});
+  }
+  await page.getByRole('button', {name:'Get started'}).click();
+  await expect(page.locator('.aim-signin-sheet')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  expect(await layer.evaluate(el => el.isConnected)).toBe(true);
+});
