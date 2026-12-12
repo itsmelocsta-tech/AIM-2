@@ -1175,14 +1175,14 @@ app.post('/api/aim/voice/speak', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Please use a shorter message for voice playback.' });
     }
 
-    const ai = getGenAI();
+    const apiKey = process.env.GEMINI_API_KEY;
     const voiceService = AIMVoiceService.getInstance();
 
-    if (!ai) {
+    if (!apiKey) {
       return res.status(503).json({ error: 'Natural voice is temporarily unavailable. Your written response is still available. Please try again.', code: 'natural_voice_unavailable' });
     }
 
-    const result = await voiceService.synthesizeSpeech(ai, {
+    const result = await voiceService.synthesizeSpeech(apiKey, {
       text,
       voiceProfileId,
       gender,
@@ -1208,6 +1208,9 @@ app.post('/api/aim/voice/speak', async (req: Request, res: Response) => {
         ? 'provider_timeout'
         : 'provider_unknown';
     console.warn('[VoiceAPI] Natural speech unavailable', { category });
+    if (status === 429) {
+      return res.status(429).json({ error: 'Natural voice has reached its usage limit. You can keep reading your replies and try Listen again later.', code: 'natural_voice_rate_limited' });
+    }
     res.status(503).json({ error: 'Natural voice is temporarily unavailable. Your written response is still available. Please try again.', code: 'natural_voice_unavailable' });
   }
 });

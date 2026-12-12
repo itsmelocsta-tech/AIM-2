@@ -515,7 +515,7 @@ export class VoiceEngine {
           signal,
         });
         if (signal.aborted) return;
-        if (response.ok || (response.status < 500 && response.status !== 429) || attempt === 1) break;
+        if (response.ok || response.status < 500 || attempt === 1) break;
         await new Promise<void>((resolve) => setTimeout(resolve, 600));
         if (signal.aborted) return;
       }
