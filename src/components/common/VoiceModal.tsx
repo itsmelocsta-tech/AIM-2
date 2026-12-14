@@ -142,7 +142,8 @@ export const VoiceModal: React.FC<VoiceModalProps> = ({
           if (!listening && transcript.trim()) {
             handleProcessVoiceInput(transcript.trim());
           }
-        }
+        },
+        message => onToast(message)
       );
 
       if (!started) {

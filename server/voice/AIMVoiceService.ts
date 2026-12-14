@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
 import { createHash } from 'node:crypto';
 import { userVoiceCache } from './userVoiceCache';
 import { DEFAULT_VOICE_PROFILE_ID, getVoiceProfile, getProfileIdForSelection, normalizeAccentKey } from '../../src/services/voiceProfiles';
@@ -32,7 +31,54 @@ export interface VoiceSynthesisResponse {
   modelUsed?: string;
 }
 
-const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview'];
+const VOICE_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+const TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'] as const;
+type TtsModel = typeof TTS_MODELS[number];
+
+class SpeechProviderError extends Error {
+  constructor(readonly status: number) {
+    super('Natural speech request was rejected');
+  }
+}
+
+type SpeechInteraction = {
+  steps?: Array<{
+    type?: string;
+    content?: Array<{ type?: string; data?: string; mime_type?: string }>;
+  }>;
+};
+
+async function requestSpeech(apiKey: string, model: TtsModel, text: string, style: string, voice: string) {
+  const response = await fetch(VOICE_INTERACTIONS_URL, {
+    method: 'POST',
+    redirect: 'error',
+    headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({
+      model,
+      store: false,
+      input: [{
+        type: 'user_input',
+        content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }],
+      }],
+      response_format: { type: 'audio' },
+      generation_config: { speech_config: [{ voice }] },
+    }),
+  });
+  if (!response.ok) {
+    // Do not consume/log the provider error body; it can contain user text.
+    await response.body?.cancel().catch(() => undefined);
+    throw new SpeechProviderError(response.status);
+  }
+  const payload = (await response.json()) as SpeechInteraction | null;
+  const steps = Array.isArray(payload?.steps) ? payload.steps : [];
+  for (const step of [...steps].reverse()) {
+    if (step?.type !== 'model_output' || !Array.isArray(step.content)) continue;
+    const audio = [...step.content].reverse().find(part => part?.type === 'audio' && typeof part.data === 'string' && part.data);
+    if (audio?.data) return audio;
+  }
+  return undefined;
+}
 
 export class AIMVoiceService {
   private static instance: AIMVoiceService;
@@ -219,7 +265,7 @@ export class AIMVoiceService {
     const delivery = calm
       ? `${profile.styleInstructions} Keep this gentle delivery even when offering encouragement or celebrating progress; express those moments with a warm smile in the voice and steady volume.`
       : `Keep the regional accent subtle: ${profile.accentTitle}. ${emotionalInstruction}`;
-    const stylePrompt = `Speak conversationally to one person, like a relaxed, supportive teammate. Use a comfortable everyday pace, varied intonation, and short pauses at sentence boundaries. ${delivery} Avoid an announcer voice, exaggerated accents, sing-song delivery, and mechanical emphasis. Read only the transcript below; do not speak these directions.`;
+    const stylePrompt = `Speak conversationally to one person, like a relaxed, supportive teammate. Use a comfortable everyday pace, varied intonation, and short pauses at sentence boundaries. ${delivery} Avoid an announcer voice, exaggerated accents, sing-song delivery, and mechanical emphasis.`;
 
     return { voiceName, stylePrompt, locale: profile.locale };
   }
@@ -261,10 +307,10 @@ export class AIMVoiceService {
   }
 
   /**
-   * Synthesize natural conversational speech using Gemini TTS (gemini-3.1-flash-tts-preview)
+   * Synthesize natural conversational speech using the stateless Gemini Interactions API
    */
   public async synthesizeSpeech(
-    ai: GoogleGenAI,
+    apiKey: string,
     req: VoiceSynthesisRequest,
     authenticatedUid?: string
   ): Promise<VoiceSynthesisResponse> {
@@ -277,6 +323,7 @@ export class AIMVoiceService {
     const spokenText = req.formatForSpeech !== false
       ? this.formatSpokenResponse(rawText, req.emotion)
       : rawText;
+    if (!spokenText) throw new Error('No speakable text provided');
 
     const emotion = req.emotion || this.detectEmotion(spokenText);
     const selectedProfile = getVoiceProfile(req.voiceProfileId || DEFAULT_VOICE_PROFILE_ID);
@@ -297,82 +344,33 @@ export class AIMVoiceService {
       };
     }
 
-    // 3. Resolve Voice & Style Prompt
-    // 4. Construct conversational speech prompt for Gemini TTS
+    // Keep the transcript verbatim and put delivery instructions in metadata.
     const pace = speakingRate < 0.98 ? 'gently unhurried, without stretching words' : speakingRate > 1.1 ? 'slightly quicker' : 'comfortable, conversational';
     const tone = pitch < 0.9 ? 'slightly lower' : pitch > 1.1 ? 'slightly lighter' : 'your natural';
-    const promptWithDirection = `${stylePrompt} Use ${pace} pacing and ${tone} vocal register.\n\nTranscript:\n${spokenText}`;
+    const deliveryStyle = `${stylePrompt} Use ${pace} pacing and ${tone} vocal register.`;
 
     let lastError: unknown;
     for (const model of TTS_MODELS) {
       try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: [
-            {
-              parts: [
-                {
-                  text: promptWithDirection,
-                },
-              ],
-            },
-          ],
-          config: {
-            httpOptions: { timeout: 8000 },
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: {
-                  voiceName: voiceName,
-                },
-              },
-            },
-          },
-        });
-
-        let rawBase64Audio: string | undefined;
-        let mimeType = 'audio/pcm;rate=24000';
-
-        for (const candidate of response.candidates || []) {
-          for (const part of candidate.content?.parts || []) {
-            if (part.inlineData?.data && part.inlineData.mimeType?.startsWith('audio/')) {
-              rawBase64Audio = part.inlineData.data;
-              if (part.inlineData.mimeType) {
-                mimeType = part.inlineData.mimeType;
-              }
-              break;
-            }
-          }
-          if (rawBase64Audio) break;
+        const audio = await requestSpeech(apiKey, model, spokenText, deliveryStyle, voiceName);
+        const raw = audio?.data ? Buffer.from(audio.data, 'base64') : Buffer.alloc(0);
+        const mimeType = (audio?.mime_type || '').toLowerCase();
+        let wav: Buffer | undefined;
+        // Unary interactions normally return a complete WAV. Keep it intact.
+        if (raw.length > 44 && raw.toString('ascii', 0, 4) === 'RIFF' && raw.toString('ascii', 8, 12) === 'WAVE') {
+          wav = raw;
+        } else if (raw.length >= 2 && raw.length % 2 === 0 && /^audio\/(l16|pcm)(;|$)/.test(mimeType)) {
+          const sampleRate = Number(mimeType.match(/(?:^|;)\s*rate=(\d+)/)?.[1] || 24000);
+          if (sampleRate >= 8000 && sampleRate <= 48000) wav = this.pcmToWav(raw, sampleRate);
         }
-
-        if (!rawBase64Audio) {
-          lastError = new Error('Natural voice returned no audio');
+        if (!wav) {
+          lastError = new Error('Natural voice returned no audio in a supported format');
           continue;
         }
 
-        // 5. Convert raw PCM base64 to standard WAV buffer and base64 string if needed
-        let finalAudioBase64 = rawBase64Audio;
-        let finalMimeType = mimeType;
-
-        if (
-          mimeType.includes('pcm') ||
-          (!mimeType.includes('wav') &&
-            !mimeType.includes('mp3') &&
-            !mimeType.includes('mpeg') &&
-            !mimeType.includes('ogg'))
-        ) {
-          const rawBuffer = Buffer.from(rawBase64Audio, 'base64');
-          const sampleRate = Number(mimeType.match(/rate=(\d+)/)?.[1] || 24000);
-          const wavBuffer = this.pcmToWav(rawBuffer, sampleRate, 1, 16);
-          finalAudioBase64 = wavBuffer.toString('base64');
-          finalMimeType = 'audio/wav';
-        }
-
-        // 6. Cache the synthesized audio
         const result: VoiceSynthesisResponse = {
-          audioBase64: finalAudioBase64,
-          mimeType: finalMimeType,
+          audioBase64: wav.toString('base64'),
+          mimeType: 'audio/wav',
           spokenText,
           emotionDetected: emotion,
           voiceNameUsed: voiceName,
@@ -381,11 +379,11 @@ export class AIMVoiceService {
         };
         cache.save(result);
         return result;
-      } catch (err: any) {
-        lastError = err;
-        const status = Number(err?.status || err?.code);
-        if (status === 400 || status === 401 || status === 403) break;
-        // Try the other free-tier-capable neural model, never a device voice.
+      } catch (error) {
+        lastError = error;
+        if (error instanceof SpeechProviderError &&
+            error.status >= 400 && error.status < 500 && error.status !== 404 && error.status !== 408) break;
+        // Only try another neural model, never a device voice.
       }
     }
     throw lastError || new Error('Natural voice is temporarily unavailable');

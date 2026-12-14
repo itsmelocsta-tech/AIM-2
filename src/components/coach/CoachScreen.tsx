@@ -279,7 +279,8 @@ export const CoachScreen: React.FC<CoachScreenProps> = ({
         },
         (isListening) => {
           setVoiceState(isListening ? 'listening' : 'idle');
-        }
+        },
+        message => onToast(message)
       );
     }
   };
