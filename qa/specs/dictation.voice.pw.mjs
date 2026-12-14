@@ -132,3 +132,81 @@ test('Android cumulative speech and overlapping restart results do not echo', as
   await page.evaluate(() => window.emitSpeech('late repeated words', true));
   await expect(note(page)).toHaveValue('right now I am testing the microphone works');
 });
+
+async function localCapableBrowser(page, status) {
+  await page.evaluate(initialState => {
+    window.localMicInstances = [];
+    window.localMicChecks = [];
+    window.localMicInstalls = 0;
+    window.localMicStatus = initialState;
+    window.SpeechRecognition = class {
+      processLocally = false;
+      constructor() { window.localMicInstances.push(this); }
+      static async available(options) { window.localMicChecks.push(options); return window.localMicStatus; }
+      static async install() { window.localMicInstalls++; window.localMicStatus = 'available'; return true; }
+      start() { this.onstart?.(); }
+      stop() { this.onend?.(); }
+      abort() { this.onerror?.({ error: 'aborted' }); }
+    };
+  }, status);
+}
+
+test('browser service failure switches to installed on-device dictation and preserves draft text', async ({ page }) => {
+  await localCapableBrowser(page, 'available');
+  await note(page).fill('My note:');
+  await mic(page).click();
+  await page.evaluate(() => {
+    const online = window.localMicInstances.at(-1);
+    const first = [{ transcript: 'call' }]; first.isFinal = true;
+    online.onresult({ results: [first] });
+    online.onerror({ error: 'network' });
+    online.onend();
+  });
+  await expect.poll(() => page.evaluate(() => window.localMicInstances.at(-1)?.processLocally)).toBe(true);
+  await page.evaluate(() => {
+    const second = [{ transcript: 'tomorrow' }]; second.isFinal = true;
+    window.localMicInstances.at(-1).onresult({ results: [second] });
+  });
+  await expect(note(page)).toHaveValue('My note: call tomorrow');
+  expect(await page.evaluate(() => window.localMicChecks)).toEqual([{ langs: ['en-US'], processLocally: true }]);
+  await page.getByRole('button', { name: /Stop dictation for Capture/ }).click();
+  await expect(page.getByLabel('Saved captures')).toHaveText('[]');
+});
+
+test('language setup requires a new mic tap and denied permission does not trigger it', async ({ page }) => {
+  await localCapableBrowser(page, 'downloadable');
+  await mic(page).click();
+  await page.evaluate(() => window.localMicInstances.at(-1).onerror({ error: 'not-allowed' }));
+  await expect(page.getByRole('alert')).toContainText('Allow microphone access');
+  expect(await page.evaluate(() => window.localMicChecks.length)).toBe(0);
+  await mic(page).click();
+  await page.evaluate(() => window.localMicInstances.at(-1).onerror({ error: 'service-not-allowed' }));
+  await expect(page.getByRole('alert')).toContainText('Tap the mic again to set up');
+  expect(await page.evaluate(() => window.localMicInstalls)).toBe(0);
+  await mic(page).click();
+  await expect(page.getByRole('alert')).toContainText('On-device dictation is ready');
+  expect(await page.evaluate(() => window.localMicInstalls)).toBe(1);
+  await mic(page).click();
+  await expect.poll(() => page.evaluate(() => window.localMicInstances.at(-1)?.processLocally)).toBe(true);
+  await page.evaluate(() => {
+    const speech = [{ transcript: 'Recovered' }]; speech.isFinal = true;
+    window.localMicInstances.at(-1).onresult({ results: [speech] });
+  });
+  await expect(note(page)).toHaveValue('Recovered');
+});
+
+test('a Chromium embed that blocks the microphone points to standalone AIM', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium exposes the tested effective document policy.');
+  // An inert host page avoids letting the outer app's open dialog cover the iframe.
+  await page.route('**/qa/blocked-mic-host.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<!doctype html><title>Test host</title><iframe title="Blocked AIM microphone" allow="microphone 'none'" src="/qa/dictation-harness/?embedded=1" style="width:100%;height:95vh;border:0"></iframe>`,
+  }));
+  await page.goto('/qa/blocked-mic-host.html');
+  const frame = page.frameLocator('iframe[title="Blocked AIM microphone"]');
+  await frame.getByRole('button', { name: /Speak into Capture/ }).click();
+  await expect(frame.getByRole('alert')).toContainText('Open AIM directly in Chrome or Edge');
+  await expect(frame.getByRole('button', { name: /Speak into Capture/ })).toHaveAttribute('aria-pressed', 'false');
+  const starts = await frame.locator('body').evaluate(() => window.recognizers.reduce((sum, r) => sum + r.starts, 0));
+  expect(starts).toBe(0);
+});
