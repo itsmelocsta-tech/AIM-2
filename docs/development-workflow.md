@@ -39,3 +39,18 @@ Give the implementation agent the exact failed action, expected/actual behavior,
 Complete all template fields, including QA runner: Playwright. QA commit must equal the current head SHA; new code invalidates earlier QA. QA result must be PASS before Workflow Evidence can pass. Design evidence must link Figma or explain why design is inapplicable. QA evidence must link the current Playwright GitHub run/report/artifact or an authorized supplementary browser report. The check rejects another QA runner and TinyFish evidence. It validates the record, not the truth of screenshots or test claims; reviewers and agents inspect the supporting evidence.
 
 Branch protection is not configured by this change. To enforce checks at merge time, Workflow Evidence and Quality Gate must be required in repository rules.
+
+## Google AI Studio and live Gemini documentation
+
+Use [AI Studio Build](https://aistudio.google.com/apps) for isolated prototypes and the existing GitHub repository as the source of truth for releases. Pull current changes before editing, review the AI Studio GitHub diff before pushing, and resolve conflicts file by file. Never overwrite a working project with a remix.
+
+Trusted Codex checkouts have a project-scoped documentation-only Gemini MCP configuration in `.codex/config.toml`. Confirm `geminiDocs` is listed with `codex mcp list`, then test a documentation-only search and retrieval before relying on it. No Gemini generation entitlement is conferred. If unavailable, use the [documentation index](https://aistudio.google.com/llms.txt), [coding-agent guide](https://aistudio.google.com/docs/coding-agents.md) and [setup guide](https://aistudio.google.com/docs/agent-setup-prompt.md).
+
+Before any new Gemini integration or model change, verify the current model ID, supported capabilities, request schema, retirement schedule, SDK compatibility and [pricing](https://aistudio.google.com/docs/pricing.md). Use the existing official `@google/genai` SDK in JavaScript/TypeScript rather than installing legacy SDKs. Do not switch API surfaces merely because a new one is advertised. Retain server-only secrets, established auth, access controls, rate limits and charge approvals. Test with fixtures first. Free AI Studio prototyping is not proof of free API usage, deployed hosting, or media generation. Do not enable billing, share private projects publicly, or call paid models without approval.
+
+### AIM application
+
+- Preserve the approved three-question onboarding, purpose-first plan, user-selected pace, voice behavior, fractal styling and existing Firebase/Vercel deployment. Existing package.json already uses @google/genai; metadata.json already declares microphone and geolocation. Do not add duplicate integrations or permissions.
+- Use the Build preview to isolate and iterate voice, grounded Search/Maps, or document-reading experiments with synthetic data; use a feature branch for code changes. For uploads, use explicit user consent, file-size/type limits and minimal retention. Never send identifiable health or personal information to external model services without authorization.
+- Test grounded results against their actual source links. For voice, check the current voice model lifecycle and microphone permission denial/recovery. For persistence, check per-user isolation and reload in the existing staging flow. Follow the existing Figma, Quality Gate, exact-head Playwright and Vercel evidence policy above.
+- Free Starter Tier publishing is optional, not a replacement for the existing deployment. In particular, verify Firebase Admin/IAM compatibility before considering it. Keep billing disabled unless the owner approves.
