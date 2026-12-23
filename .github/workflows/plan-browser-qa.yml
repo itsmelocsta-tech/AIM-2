@@ -20,7 +20,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
       - run: npm ci --prefix qa
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
         working-directory: qa
       - run: npx playwright test --config plan.config.mjs
         working-directory: qa
@@ -28,7 +28,7 @@ jobs:
         if: always()
         run: |
           echo "QA runner: Playwright; tested head: ${{ github.event.pull_request.head.sha || github.sha }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Production starting-plan screen with fictional saved results, phone and desktop. Checks restored legacy labels, plan choice, save confirmation, reload and viewport bounds. Does not establish live Gemini writing quality or Firebase persistence." >> "$GITHUB_STEP_SUMMARY"
+          echo "Production starting-plan and future-plan screens with fictional saved results, narrow phone, iPhone WebKit emulation and desktop. Checks restored legacy labels, plan choice, save confirmation, reload and viewport bounds. Does not establish live Gemini writing quality or Firebase persistence." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
