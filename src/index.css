@@ -1,2 +1,14 @@
 @import "tailwindcss";
 @import "./fractal-theme.css";
+
+/* Let intrinsic content shrink and wrap on narrow Safari screens. */
+#aim-app-root, #aim-main-content { min-width: 0; overflow-wrap: anywhere; }
+#aim-app-root { max-width: 100%; }
+@media (max-width: 639px) {
+  #aim-main-content { max-width: 100%; padding-inline: max(.75rem, env(safe-area-inset-left)); padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+  #aim-main-header { padding-top: max(.625rem, env(safe-area-inset-top)); }
+  #daily-planner-module :is(.flex,.grid) > * { min-width: 0; }
+  #daily-planner-module :is(input,textarea,select) { max-width: 100%; font-size: 16px; }
+  #daily-planner-module .flex.items-center.justify-between { flex-wrap: wrap; }
+  #aim-main-header button { min-height: 44px; }
+}
