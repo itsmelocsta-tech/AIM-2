@@ -1,6 +1,7 @@
 import { getApps, initializeApp, cert, App } from 'firebase-admin/app';
 import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 import { Request, Response, NextFunction } from 'express';
+import { resolveFirebaseServerTarget } from '../config/firebaseTarget';
 
 let appInstance: App | null = null;
 
@@ -10,8 +11,8 @@ export function getFirebaseAdminApp(): App | null {
     if (existing.length > 0) {
       appInstance = existing[0];
     } else {
-      const projectId = process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0573723214';
       try {
+        const { projectId } = resolveFirebaseServerTarget({ VITE_AIM_FIREBASE_ENVIRONMENT: process.env.VITE_AIM_FIREBASE_ENVIRONMENT, VITE_AIM_FIREBASE_CONFIG: process.env.VITE_AIM_FIREBASE_CONFIG, FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID });
         const rawCredential = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
         const serviceAccount = rawCredential ? JSON.parse(rawCredential) : null;
         if (serviceAccount && serviceAccount.project_id !== projectId) {

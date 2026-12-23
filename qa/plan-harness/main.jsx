@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DailyPlannerModule } from '../../src/components/modules/DailyPlannerModule';
 import { ConversationalHomeModule } from '../../src/components/modules/ConversationalHomeModule';
 import { DEFAULT_PROFILE, DEFAULT_DAILY_PLAN, storageService } from '../../src/services/storage';
 import '../../src/index.css';
@@ -33,4 +34,13 @@ function Harness() {
     {profile.onboardingCompleted && <section aria-label="Saved plan"><h2>Your saved plan</h2><p>{plan.theme}</p><p>{plan.priorityTasks[0]?.task}</p><p>{chat.at(-1)?.content}</p></section>}
   </main>;
 }
-createRoot(document.getElementById('root')).render(<Harness/>);
+function FutureHarness() {
+  const [plan,setPlan] = useState({...DEFAULT_DAILY_PLAN, date:'2026-12-22', availableHours:1, priorityTasks:[
+    {id:'long',task:'Scan the completed artwork',description:'Open the scanner and save the artwork.',category:'Personal',timeEstimate:'30m',impact:'High',completed:false}
+  ]});
+  const goals=[{id:'art',title:'Finish my art book',why:'Share my artwork',category:'Personal',targetDate:'2027-01-10',currentProgress:0,obstacles:[],createdAt:'2026-12-22',status:'active',milestones:[{id:'proof',title:'Print a sample book',completed:false}]}];
+  return <main id="aim-main-content" className="min-h-screen bg-slate-950 text-white p-3">
+    <DailyPlannerModule dailyPlan={plan} userProfile={DEFAULT_PROFILE} goals={goals} onUpdatePlan={setPlan} onUpdateProfile={()=>{}} onToast={()=>{}} />
+  </main>;
+}
+createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).has('future') ? <FutureHarness/> : <Harness/>);
