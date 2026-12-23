@@ -446,7 +446,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           <button key={horizon} type="button" aria-pressed={plannerHorizon === horizon}
             onClick={() => setPlannerHorizon(horizon)}
             className={`min-h-11 min-w-0 rounded-lg text-xs font-semibold capitalize transition-all ${plannerHorizon === horizon ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'}`}>
-            {horizon}
+            {horizon.charAt(0).toUpperCase() + horizon.slice(1)}
           </button>
         ))}
       </nav>
