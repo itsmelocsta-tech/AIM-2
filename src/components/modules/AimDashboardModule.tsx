@@ -11,14 +11,15 @@ function DashboardFrame({ preview = false, initialView, ownerId, availableViews 
   const showLab = preview || availableViews.includes('crystal-lab');
   const showAtmosphere = preview || availableViews.includes('atmosphere');
   const view = chosenView === 'lab' && !showLab || chosenView === 'atmosphere' && !showAtmosphere ? 'day' : chosenView;
-  return <div className="aim-dashboard" data-testid="aim-dashboard">
+  const hasViewNav = preview || showLab || showAtmosphere;
+  return <div className={hasViewNav ? 'aim-dashboard' : 'aim-dashboard aim-dashboard-direct'} data-testid="aim-dashboard">
     <section className="crystal-hero"><div className="crystal-hero-copy"><p className="crystal-eyebrow">AIM BEFORE I AM</p><h1>Your next move,<br /><span>in focus.</span></h1><p>A clear direction. A space that feels like you.</p>{preview && <p className="crystal-preview-label">Interactive dashboard preview · no account data</p>}</div><AimBrand large /></section>
-    <div className="crystal-dashboard-nav" aria-label="Dashboard views">
-      {preview ? <a className="crystal-secondary" href="/"><CalendarDays size={16} />Open my AIM<ArrowRight size={15} /></a> : <button type="button" aria-pressed={view === 'day'} onClick={() => setView('day')}><CalendarDays size={16} />My day</button>}
+    {hasViewNav && <div className="crystal-dashboard-nav" aria-label="Dashboard views">
+      {preview ? <a className="crystal-secondary" href="/"><CalendarDays size={16} />Open my AIM<ArrowRight size={15} /></a> : view !== 'day' ? <button type="button" onClick={() => setView('day')}><CalendarDays size={16} />Back to Today</button> : null}
       {showLab && <button type="button" aria-pressed={view === 'lab'} onClick={() => setView('lab')}><Layers3 size={16} />Crystal Lab</button>}
       {showAtmosphere && <button type="button" aria-pressed={view === 'atmosphere'} onClick={() => setView('atmosphere')}><Sparkles size={16} />Atmosphere</button>}
-      <span>A space that feels like you</span>
-    </div>
+      {preview && <span>A space that feels like you</span>}
+    </div>}
     <AdaptiveAtmosphere key={ownerId} ownerId={ownerId} visible={view === 'atmosphere'} />
     {view === 'lab' ? <CrystalLab /> : view === 'day' ? children : null}
   </div>;

@@ -1,12 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Sparkles,
   Cloud,
   Mic,
   PlusCircle,
   Sliders,
-  Compass,
-  Clock,
   ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
@@ -14,6 +11,8 @@ import { UserProfile, DriveSyncState } from '../../types';
 import { WeatherPill } from './WeatherPill';
 import { formatLocalTime, getEffectiveTimeZone } from '../../utils/dateTimeUtils';
 import { AimBrand } from './AimBrand';
+import { ContextualNavigation } from './ContextualNavigation';
+import type { AimModuleId } from '../../services/moduleAccessService';
 
 interface HeaderProps {
   userProfile: UserProfile;
@@ -28,6 +27,8 @@ interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   unlockedSpacesCount?: number;
+  availableModules: ReadonlySet<AimModuleId>;
+  onNavigateToSpace: (id: AimModuleId) => void;
   showLibrary?: boolean;
   isOnboarding?: boolean;
 }
@@ -45,6 +46,8 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   setActiveTab,
   unlockedSpacesCount = 0,
+  availableModules,
+  onNavigateToSpace,
   showLibrary = false,
   isOnboarding = false,
 }) => {
@@ -77,50 +80,16 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </button>
 
-        {/* Center: Live Local Weather & Live Local Time */}
-        {!isOnboarding && <div className="hidden md:flex items-center gap-2 sm:gap-3">
-          {/* Live Clock Pill */}
-          <div
-            id="aim-header-live-time"
-            className="flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs font-mono font-medium text-emerald-400 tabular-nums shadow-sm"
-            title={`Local time (${effectiveTz})`}
-          >
-            <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>{timeStr}</span>
-          </div>
-
-          {/* Local Weather Pill */}
-          <WeatherPill userTimeZone={userProfile.timeZone} />
+        {/* Combined local time and weather; one compact control opens the forecast. */}
+        {!isOnboarding && <div id="aim-header-time-weather" className="hidden md:flex items-center shrink-0">
+          <WeatherPill userTimeZone={userProfile.timeZone} localTime={{ display: timeStr, timeZone: effectiveTz }} />
         </div>}
 
         {/* Header Right Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {!isOnboarding && <>
-          {/* Active Mode Switcher: Home vs Spaces */}
-          {activeTab !== 'home' ? (
-            <button
-              id="back-to-home-btn"
-              onClick={() => setActiveTab('home')}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-xl font-medium bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 transition-colors"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden sm:inline">Voice Home</span>
-            </button>
-          ) : (
-            <button
-              id="explore-spaces-header-btn"
-              onClick={() => setActiveTab('planner')}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-xl font-medium bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors"
-            >
-              <Compass className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden sm:inline">Life Spaces</span>
-              {unlockedSpacesCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-indigo-900 text-indigo-200 text-[10px]">
-                  {unlockedSpacesCount}
-                </span>
-              )}
-            </button>
-          )}
+          <ContextualNavigation key={userProfile.id} availableModules={availableModules} activeTab={activeTab}
+            onNavigate={onNavigateToSpace} unlockedSpacesCount={unlockedSpacesCount} />
 
           {/* Google Drive Status Button */}
           {(showLibrary || driveState.isConnected) && <button

@@ -2,6 +2,7 @@ import { VoiceInput } from './VoiceTextField';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Sun,
+  Clock,
   Moon,
   CloudSun,
   CloudMoon,
@@ -26,6 +27,7 @@ import { weatherService, WeatherData, LocationSearchResult } from '../../service
 interface WeatherPillProps {
   userTimeZone?: string;
   className?: string;
+  localTime?: { display: string; timeZone: string };
 }
 
 export function getWeatherIcon(code: number, isDay: boolean = true, className: string = 'w-3.5 h-3.5') {
@@ -86,6 +88,7 @@ export function getWeatherIcon(code: number, isDay: boolean = true, className: s
 export const WeatherPill: React.FC<WeatherPillProps> = ({
   userTimeZone,
   className = '',
+  localTime,
 }) => {
   const [weather, setWeather] = useState<WeatherData | null>(() => weatherService.getCachedWeather());
   const [isLoading, setIsLoading] = useState<boolean>(!weather);
@@ -183,29 +186,51 @@ export const WeatherPill: React.FC<WeatherPillProps> = ({
     await loadWeather(true, true);
   };
 
+  // A single header section retains the clock even while weather is loading or unavailable.
+  const clock = localTime && (
+    <span id="aim-header-live-time" className="flex items-center gap-1.5 whitespace-nowrap text-emerald-400 font-mono font-medium tabular-nums" title={`Local time (${localTime.timeZone})`}>
+      <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span>{localTime.display}</span>
+    </span>
+  );
+  const divider = localTime && <span className="h-4 w-px shrink-0 bg-current opacity-20" aria-hidden="true" />;
+
   if (!weather && isLoading) {
     return (
       <div
         id="weather-pill-loading"
         className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-400 text-xs ${className}`}
       >
+        {clock}
+        {divider}
         <RefreshCw className="w-3 h-3 text-slate-500 animate-spin" />
         <span className="text-[11px]">Weather...</span>
       </div>
     );
   }
 
-  if (!weather) return null;
+  if (!weather) return localTime ? (
+    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs">
+      {clock}
+      {divider}
+      <span className="text-slate-400">Weather unavailable</span>
+    </div>
+  ) : null;
 
   return (
     <div className="relative inline-block">
       {/* Interactive Compact Pill */}
       <button
         id="aim-weather-pill-btn"
+        type="button"
+        aria-expanded={isExpanded}
+        aria-controls="aim-weather-details-card"
         onClick={() => setIsExpanded(!isExpanded)}
         className={`flex items-center gap-2 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-200 transition-all text-xs font-medium group shadow-sm ${className}`}
         title={`${weather.condition}, ${weather.temperature}°${weather.temperatureUnit} in ${weather.locationName}. Click for weather details.`}
       >
+        {clock}
+        {divider}
         {getWeatherIcon(weather.weatherCode, weather.isDay, 'w-4 h-4 shrink-0')}
         <div className="flex items-center gap-1.5">
           <span className="font-semibold text-white tabular-nums text-xs sm:text-sm">
@@ -263,6 +288,7 @@ export const WeatherPill: React.FC<WeatherPillProps> = ({
                 </button>
                 <button
                   onClick={() => setIsExpanded(false)}
+                  aria-label="Close weather details"
                   className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />

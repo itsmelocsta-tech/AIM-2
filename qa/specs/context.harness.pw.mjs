@@ -1,8 +1,56 @@
 import { test, expect } from '@playwright/test';
 
 test('sections follow submitted topics, survive reload and stay separate across accounts', async ({ page }, testInfo) => {
+  // Fictional weather and location: no location lookup or live provider call in QA.
+  await page.addInitScript(() => {
+    localStorage.setItem('aim_custom_location_pref', JSON.stringify({ lat: 0, lon: 0, name: 'Fictional QA location', isCustom: true }));
+    localStorage.setItem('aim_weather_unit_pref', 'F');
+    localStorage.setItem('aim_local_weather_cache', JSON.stringify({temperature:69, apparentTemperature:69, temperatureUnit:'F', weatherCode:0, condition:'Sunny', isDay:true, humidity:40, windSpeed:3, windSpeedUnit:'mph', locationName:'Fictional QA location', latitude:0, longitude:0, updatedAt:new Date().toISOString()}));
+  });
+  await page.route('https://api.open-meteo.com/**', route => route.fulfill({ json: {current:{temperature_2m:69, apparent_temperature:69, is_day:1, weather_code:0, relative_humidity_2m:40, wind_speed_10m:3}, daily:{temperature_2m_max:[72],temperature_2m_min:[60]} } }));
   await page.goto('/qa/context-harness/');
-  const nav = page.getByRole('navigation', { name: 'Your AIM sections' });
+  const nav = page.locator('#aim-life-spaces-menu');
+  const trigger = page.getByRole('button', { name: 'Life Spaces', exact: true });
+  await expect(page.locator('#aim-primary-nav')).toHaveCount(0);
+  await expect(nav).toBeHidden();
+  await expect(page.getByRole('button', { name: 'My day', exact: true })).toHaveCount(0);
+  await expect(page.locator('.crystal-dashboard-nav')).toHaveCount(0);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  for (const viewport of [{width:390,height:844},{width:814,height:611},{width:1280,height:900}]) {
+    await page.setViewportSize(viewport);
+    await trigger.click();
+    await expect(nav).toBeVisible();
+    const bounds = await nav.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
+    await expect(nav.locator('#nav-tab-planner')).toBeVisible();
+    await expect(nav.locator('#nav-tab-check-in')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(nav).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (viewport.width >= 814) {
+      const section = page.locator('#aim-header-time-weather');
+      const weather = section.locator('#aim-weather-pill-btn');
+      await expect(weather.locator('#aim-header-live-time')).toBeVisible();
+      await expect(weather).toContainText('69°F');
+      await weather.click();
+      await expect(page.locator('#aim-weather-details-card')).toBeVisible();
+      await page.getByRole('button', {name:'Close weather details', exact:true}).click();
+      await expect(page.locator('#aim-weather-details-card')).toHaveCount(0);
+    }
+    await testInfo.attach(`simplified-header-${viewport.width}`, { body: await page.locator('#aim-main-header').screenshot(), contentType: 'image/png' });
+  }
+  await trigger.click();
+  await nav.locator('#nav-tab-planner').click();
+  await expect(nav).toBeHidden();
+  await expect(nav.locator('#nav-tab-planner')).toHaveAttribute('aria-current', 'page');
+  await trigger.click();
+  await nav.locator('#nav-tab-check-in').click();
+  await expect(nav).toBeHidden();
+  await expect(nav.locator('#nav-tab-check-in')).toHaveAttribute('aria-current', 'page');
+  await page.locator('#aim-brand-logo').click();
+  await expect(nav.locator('#nav-tab-home')).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('button', { name: 'Wellness', exact: true })).toHaveCount(0);
   await expect(nav.getByRole('button', { name: 'Relationships', exact: true })).toHaveCount(0);
   await expect(page.locator('#aim-coach-nav')).toHaveCount(0);
@@ -10,13 +58,13 @@ test('sections follow submitted topics, survive reload and stay separate across 
   await expect(page.getByRole('button', { name: 'Crystal Lab', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Other account event' }).click();
   await expect(page.locator('#nav-tab-wellness')).toHaveCount(0);
-  await page.getByText('More', { exact: true }).click();
+  await trigger.click();
   await page.locator('#nav-tab-chat').click();
   await page.getByLabel('Tell AIM').fill('My health and sleep need attention.');
   await page.getByRole('button', { name: 'Share', exact: true }).click();
-  await page.getByText('More', { exact: true }).click();
+  await trigger.click();
   await expect(page.locator('#nav-tab-wellness')).toBeVisible();
-  await page.getByText('More', { exact: true }).click();
+  await trigger.click();
   await expect(page.locator('#coach-tab-health')).toBeVisible();
   await expect(page.locator('#nav-tab-chat')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#nav-tab-relationships')).toHaveCount(0);
@@ -27,18 +75,18 @@ test('sections follow submitted topics, survive reload and stay separate across 
   await expect(page.locator('#nav-tab-projects')).toHaveCount(0);
   await expect(page.locator('#coach-tab-spiritual')).toHaveCount(0);
   await page.reload();
-  await page.getByText('More', { exact: true }).click();
+  await trigger.click();
   await expect(page.locator('#nav-tab-wellness')).toBeVisible();
-  await page.getByText('More', { exact: true }).click();
-  await expect(page.locator('#nav-tab-relationships')).toHaveCount(1);
+  await expect(page.locator('#nav-tab-relationships')).toBeVisible();
   await testInfo.attach('revealed-sections', { body: await nav.screenshot(), contentType: 'image/png' });
+  await trigger.click();
   await page.getByRole('button', { name: 'Switch fixture account' }).click();
   await expect(page.locator('#nav-tab-wellness')).toHaveCount(0);
   await expect(page.locator('#nav-tab-relationships')).toHaveCount(0);
   await page.getByRole('button', { name: 'Switch fixture account' }).click();
-  await page.getByText('More', { exact: true }).click();
+  await trigger.click();
   await expect(page.locator('#nav-tab-wellness')).toBeVisible();
-  await page.getByText('More', { exact: true }).click();
+  await trigger.click();
   await page.getByLabel('Tell AIM').fill('I want to try the fractal atmosphere.');
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Atmosphere', exact: true })).toBeVisible();
