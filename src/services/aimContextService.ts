@@ -53,6 +53,21 @@ export const DEFAULT_PERSONAL_CONTEXT: PersonalOperatingContext = {
   auditLog: [],
 };
 
+/** Retire obsolete settings without overwriting vehicle access or other saved preferences. */
+export function withoutRetiredOpportunitySettings(context: PersonalOperatingContext): PersonalOperatingContext {
+  return {
+    ...context,
+    needsEmployerVehicle: false,
+    autoScanWeekdays: false,
+    transportation: {
+      ...DEFAULT_PERSONAL_CONTEXT.transportation,
+      ...context.transportation,
+      hasPersonalVehicle: context.transportation?.hasPersonalVehicle ?? context.hasPersonalVehicle ?? false,
+      needsEmployerVehicle: false,
+    },
+  };
+}
+
 export const DEFAULT_AIM_PROJECTS: AIMProject[] = [];
 
 /**
@@ -136,16 +151,18 @@ export const aimContextService = {
           ...DEFAULT_PERSONAL_CONTEXT,
           ...parsed,
           hasPersonalVehicle: parsed.hasPersonalVehicle ?? parsed.transportation?.hasPersonalVehicle ?? false,
-          needsEmployerVehicle: parsed.needsEmployerVehicle ?? parsed.transportation?.needsEmployerVehicle ?? false,
+          needsEmployerVehicle: false,
           driverLicenseType: parsed.driverLicenseType || parsed.transportation?.driverLicenseType || '',
           cleanDrivingRecord: parsed.cleanDrivingRecord ?? parsed.transportation?.cleanDrivingRecord ?? false,
           licenseReissueDateNote: parsed.licenseReissueDateNote || parsed.transportation?.licenseReissueDate || '',
           historicalDrivingExperience: parsed.historicalDrivingExperience || parsed.transportation?.historicalDrivingExp || '',
-          autoScanWeekdays: parsed.autoScanWeekdays ?? false,
+          autoScanWeekdays: false,
           scanTime: parsed.scanTime || '08:00 AM',
           transportation: {
             ...DEFAULT_PERSONAL_CONTEXT.transportation,
             ...(parsed.transportation || {}),
+            hasPersonalVehicle: parsed.transportation?.hasPersonalVehicle ?? parsed.hasPersonalVehicle ?? false,
+            needsEmployerVehicle: false,
           },
           workPreferences: {
             ...DEFAULT_PERSONAL_CONTEXT.workPreferences,
@@ -161,7 +178,7 @@ export const aimContextService = {
 
   savePersonalContext(context: PersonalOperatingContext): void {
     try {
-      safeStorage.setItem(CONTEXT_STORAGE_KEYS.PERSONAL_CONTEXT, JSON.stringify(context));
+      safeStorage.setItem(CONTEXT_STORAGE_KEYS.PERSONAL_CONTEXT, JSON.stringify(withoutRetiredOpportunitySettings(context)));
     } catch (e) {
       console.error('[aimContextService] Failed to save context:', e);
     }

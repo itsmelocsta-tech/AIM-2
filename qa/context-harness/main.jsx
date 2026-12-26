@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useContextualNavigation } from '../../src/hooks/useContextualNavigation';
 import { Header } from '../../src/components/common/Header';
+import { SettingsModule } from '../../src/components/modules/SettingsModule';
 import { CoachTabBar } from '../../src/components/coach/CoachTabBar';
 import { AimDashboardModule } from '../../src/components/modules/AimDashboardModule';
 import { DEFAULT_PROFILE, DEFAULT_DAILY_PLAN } from '../../src/services/storage';
@@ -15,6 +16,7 @@ function Harness() {
   const [profile, setProfile] = useState(() => profileFor('fictional-a'));
   const [activeTab, setActiveTab] = useState('home');
   const [text, setText] = useState('');
+  const [settingsContext, setSettingsContext] = useState(() => ({...DEFAULT_PERSONAL_CONTEXT, location:'Fictional city', hasPersonalVehicle:true, needsEmployerVehicle:true, autoScanWeekdays:true, transportation:{...DEFAULT_PERSONAL_CONTEXT.transportation, hasPersonalVehicle:true, needsEmployerVehicle:true}}));
   const nav = useContextualNavigation({ userId, ready: true, profile, context: DEFAULT_PERSONAL_CONTEXT, projects: [], goals: [], memories: [], dailyPlan: DEFAULT_DAILY_PLAN, wellnessLogs: [],
     onUpdateProfile(next) { localStorage.setItem(`fixture-profile:${userId}`, JSON.stringify(next)); setProfile(next); } });
   return <div className="min-h-screen bg-slate-950 text-white"><Header userProfile={profile} driveState={{}} onOpenDriveModal={() => {}} onOpenVoiceModal={() => {}} onOpenQuickCapture={() => {}} onOpenFoundationModal={() => {}} onOpenAuthModal={() => {}} isAuthenticated activeTab={activeTab} setActiveTab={setActiveTab} availableModules={nav.modules} onNavigateToSpace={setActiveTab} unlockedSpacesCount={5} /><main className="p-3">
@@ -25,7 +27,10 @@ function Harness() {
     <form onSubmit={event => { event.preventDefault(); nav.mention(text); setText(''); }}>
       <label>Tell AIM<input aria-label="Tell AIM" value={text} onChange={e => setText(e.target.value)} className="bg-slate-800 p-2" /></label><button type="submit">Share</button>
     </form>
-    <AimDashboardModule atmosphereOwnerId={userId} availableViews={nav.spaces} availableModules={nav.modules} userProfile={profile} dailyPlan={DEFAULT_DAILY_PLAN} context={DEFAULT_PERSONAL_CONTEXT} projects={[]} onRefreshRecommendation={() => {}} onNavigateToTab={setActiveTab} onToast={() => {}} />
+    {activeTab === 'settings' ? <>
+      <SettingsModule context={settingsContext} projects={[]} onUpdateContext={setSettingsContext} onToast={() => {}} />
+      <output hidden aria-label="Saved settings fixture">{JSON.stringify(settingsContext)}</output>
+    </> : <AimDashboardModule atmosphereOwnerId={userId} availableViews={nav.spaces} availableModules={nav.modules} userProfile={profile} dailyPlan={DEFAULT_DAILY_PLAN} context={DEFAULT_PERSONAL_CONTEXT} projects={[]} onRefreshRecommendation={() => {}} onNavigateToTab={setActiveTab} onToast={() => {}} />}
   </main></div>;
 }
 createRoot(document.getElementById('root')).render(<Harness />);

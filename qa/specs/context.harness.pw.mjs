@@ -93,3 +93,28 @@ test('sections follow submitted topics, survive reload and stay separate across 
   await expect(page.getByRole('button', { name: 'Crystal Lab', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+
+test('settings omit retired vehicle and scheduling controls and preserve current vehicle access', async ({page}, testInfo) => {
+  await page.route('https://**/*', route => route.abort());
+  await page.goto('/qa/context-harness/');
+  await page.getByRole('button', {name:'Life Spaces', exact:true}).click();
+  await page.locator('#nav-tab-settings').click();
+  const settings = page.locator('#settings-screen');
+  await expect(settings).toBeVisible();
+  await expect(settings.getByText('Employer-Provided Vehicle Required on Duty', {exact:true})).toHaveCount(0);
+  await expect(settings.getByText('Scheduled Opportunity Scanning', {exact:true})).toHaveCount(0);
+  await expect(settings.getByText('Scan Trigger Time', {exact:true})).toHaveCount(0);
+  const noVehicle = settings.getByRole('checkbox', {name:/No Personal Vehicle Available/});
+  await expect(noVehicle).not.toBeChecked();
+  await noVehicle.check();
+  await settings.getByRole('button', {name:'Save All Operating Changes'}).click();
+  const saved = JSON.parse(await page.getByLabel('Saved settings fixture').textContent());
+  expect(saved).toMatchObject({location:'Fictional city', hasPersonalVehicle:false, needsEmployerVehicle:false, autoScanWeekdays:false, transportation:{hasPersonalVehicle:false, needsEmployerVehicle:false}});
+  await noVehicle.uncheck();
+  await settings.getByRole('button', {name:'Save All Operating Changes'}).click();
+  expect(JSON.parse(await page.getByLabel('Saved settings fixture').textContent())).toMatchObject({hasPersonalVehicle:true, transportation:{hasPersonalVehicle:true}});
+  await expect(settings.getByText('Operating Data Management',{exact:true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await testInfo.attach('simplified-settings', {body:await settings.screenshot(), contentType:'image/png'});
+});

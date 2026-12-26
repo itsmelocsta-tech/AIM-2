@@ -19,6 +19,7 @@ import {
   PersonalOperatingContext,
   DailyPlan,
 } from '../../types';
+import { withoutRetiredOpportunitySettings } from '../aimContextService';
 import { AimEntitlement } from '../entitlementService';
 
 export const firestoreRepository = {
@@ -59,7 +60,7 @@ export const firestoreRepository = {
     const ref = doc(db, 'users', userId, 'settings', 'context');
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      return snap.data() as PersonalOperatingContext;
+      return withoutRetiredOpportunitySettings(snap.data() as PersonalOperatingContext);
     }
     return null;
   },
@@ -67,7 +68,7 @@ export const firestoreRepository = {
   async saveUserContext(userId: string, context: PersonalOperatingContext): Promise<void> {
     if (!userId) return;
     const ref = doc(db, 'users', userId, 'settings', 'context');
-    await setDoc(ref, context, { merge: true });
+    await setDoc(ref, withoutRetiredOpportunitySettings(context), { merge: true });
   },
 
   // Projects

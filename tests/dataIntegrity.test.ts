@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { DEFAULT_PERSONAL_CONTEXT, withoutRetiredOpportunitySettings } from '../src/services/aimContextService';
 import { jobScannerService } from '../src/services/jobScannerService';
 import { driveService } from '../src/services/driveService';
 import { storageService, DEFAULT_PROFILE } from '../src/services/storage';
@@ -13,6 +14,16 @@ describe('Real-Data Integrity & Zero-Fabrication', () => {
     jobScannerService.setDemoDataAllowed(false);
     const listings = jobScannerService.getListings();
     expect(listings.every((l) => !l.is_mock && !l.isMock && l.provenance === 'verified')).toBe(true);
+  });
+
+  it('retired opportunity settings cannot silently enable a filter or weekday scan', () => {
+    const legacy = { ...DEFAULT_PERSONAL_CONTEXT, location: 'Fictional city', hasPersonalVehicle: true, needsEmployerVehicle: true, autoScanWeekdays: true, transportation: { ...DEFAULT_PERSONAL_CONTEXT.transportation, hasPersonalVehicle: true, needsEmployerVehicle: true } };
+    const updated = withoutRetiredOpportunitySettings(legacy);
+    expect(updated).toMatchObject({ location: 'Fictional city', hasPersonalVehicle: true, needsEmployerVehicle: false, autoScanWeekdays: false, transportation: { hasPersonalVehicle: true, needsEmployerVehicle: false } });
+    expect(legacy.needsEmployerVehicle).toBe(true);
+    const ownCarJob = { vehiclePolicy: 'personal_required' as const, role: 'Fictional delivery role' };
+    expect(jobScannerService.evaluateFit(ownCarJob, updated).fitRating).not.toBe('excluded');
+    expect(jobScannerService.evaluateFit(ownCarJob, { ...updated, hasPersonalVehicle: false, transportation: { ...updated.transportation, hasPersonalVehicle: false } }).fitRating).toBe('excluded');
   });
 
   it('driveService rejects export when unauthenticated without pretending success', async () => {
