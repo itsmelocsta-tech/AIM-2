@@ -38,7 +38,12 @@ class AimNativeVoice(
                     requestPermission { granted ->
                         if (current != generation) return@requestPermission
                         if (!granted) { emit("error", "not-allowed"); emit("end"); return@requestPermission }
-                        start(command.optString("lang", "en-US"))
+                        try {
+                            start(command.optString("lang", "en-US"), current)
+                        } catch (_: RuntimeException) {
+                            emit("error", "service-not-allowed")
+                            emit("end")
+                        }
                     }
                 }
                 "stop" -> if (command.optString("id") == requestId) recognizer?.stopListening()
@@ -76,18 +81,21 @@ class AimNativeVoice(
         runCatching { reply?.postMessage(JSONObject().put("id", requestId).put("type", type).put("text", text).put("final", final).toString()) }
     }
 
-    private fun start(language: String) {
+    private fun start(language: String, session: Int) {
         if (!SpeechRecognizer.isRecognitionAvailable(activity)) { emit("error", "service-not-allowed"); emit("end"); return }
+        fun emitCurrent(type: String, text: String = "", final: Boolean = false) {
+            if (session == generation) emit(type, text, final)
+        }
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(activity).also { speech ->
             speech.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { emit("start") }
+                override fun onReadyForSpeech(params: Bundle?) { emitCurrent("start") }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onPartialResults(results: Bundle?) { emit("result", results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "") }
-                override fun onResults(results: Bundle?) { emit("result", results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "", true); emit("end") }
+                override fun onPartialResults(results: Bundle?) { emitCurrent("result", results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "") }
+                override fun onResults(results: Bundle?) { emitCurrent("result", results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "", true); emitCurrent("end") }
                 override fun onError(error: Int) {
                     val code = when (error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "not-allowed"
@@ -95,7 +103,7 @@ class AimNativeVoice(
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "no-speech"
                         else -> "service-not-allowed"
                     }
-                    emit("error", code); emit("end")
+                    emitCurrent("error", code); emitCurrent("end")
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })

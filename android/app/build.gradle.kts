@@ -34,8 +34,9 @@ if (crashlyticsEnabled) {
 }
 
 val launchOffer = JsonSlurper().parse(rootProject.file("../play-launch-offer.json")) as Map<*, *>
+val testTarget = JsonSlurper().parse(rootProject.file("test-target.json")) as Map<*, *>
 val webOrigin = (System.getenv("AIM_ANDROID_WEB_ORIGIN")?.takeIf { it.isNotBlank() }
-    ?: "https://aim-2-sepia.vercel.app").trimEnd('/')
+    ?: (testTarget["webOrigin"] as String)).trimEnd('/')
 val webUri = URI(webOrigin)
 require(webUri.scheme == "https" && webUri.host != null && webUri.rawUserInfo == null &&
     webUri.path.isNullOrEmpty() && webUri.query == null && webUri.fragment == null) {
