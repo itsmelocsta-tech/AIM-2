@@ -88,7 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Header Right Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {!isOnboarding && <>
-          <ContextualNavigation key={userProfile.id} availableModules={availableModules} activeTab={activeTab}
+          <ContextualNavigation accountId={userProfile.id} availableModules={availableModules} activeTab={activeTab}
             onNavigate={onNavigateToSpace} unlockedSpacesCount={unlockedSpacesCount} />
 
           {/* Google Drive Status Button */}

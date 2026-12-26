@@ -18,8 +18,8 @@ const tabs: { id: AimModuleId; label: string; icon: React.ElementType }[] = [
 ];
 
 /** The existing header action opens contextual sections; nothing is rendered as a second header row. */
-export function ContextualNavigation({ availableModules, activeTab, onNavigate, unlockedSpacesCount = 0 }: {
-  availableModules: ReadonlySet<AimModuleId>; activeTab: string; onNavigate: (id: AimModuleId) => void; unlockedSpacesCount?: number;
+export function ContextualNavigation({ availableModules, activeTab, onNavigate, unlockedSpacesCount = 0, accountId }: {
+  availableModules: ReadonlySet<AimModuleId>; activeTab: string; onNavigate: (id: AimModuleId) => void; unlockedSpacesCount?: number; accountId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
@@ -39,7 +39,7 @@ export function ContextualNavigation({ availableModules, activeTab, onNavigate, 
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
-  useEffect(() => { setOpen(false); }, [activeTab]);
+  useEffect(() => { setOpen(false); }, [activeTab, accountId]);
   const navigate = (id: AimModuleId) => {
     setOpen(false);
     trigger.current?.focus();
