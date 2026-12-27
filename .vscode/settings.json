@@ -1,0 +1,5 @@
+{
+    "codexModelProvider.defaultReasoningEffort": "high",
+    "codexModelProvider.enablePromptCacheKey": true,
+    "codexModelProvider.requestCompression": "enabled"
+}
