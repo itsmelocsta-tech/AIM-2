@@ -23,7 +23,7 @@ test('real Basic email account completes onboarding, persistence, opportunities 
   const note = name => { verified.push(name); testInfo.annotations.push({ type: 'verified', description: `${name}: PASS` }); };
   async function navigate(id) {
     const tab = page.locator(`#nav-tab-${id}`);
-    if (!(await tab.isVisible())) await page.getByText('More', { exact: true }).click();
+    if (!(await tab.isVisible())) await page.locator('#explore-spaces-header-btn').click();
     await tab.click();
   }
   async function enterCredentials() {
@@ -155,7 +155,7 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await page.locator('#aim-first-run-next-intro').click();
       await page.locator('#aim-first-run-next-planner').click();
       await page.locator('#aim-first-run-next-check-in').click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible();
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible();
       await navigate('planner');
       await expect(page.locator('#daily-planner-module')).toBeVisible();
       const plans = await getDocs(collection(db, 'users', uid, 'daily_plans'));
@@ -214,7 +214,7 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await page.evaluate(() => localStorage.clear());
       await page.reload();
       await page.getByRole('button', { name: 'Agree and continue', exact: true }).click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible({ timeout: 45000 });
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({ timeout: 45000 });
       await navigate('scanner');
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Illustration clients');
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Austin');
@@ -236,14 +236,14 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await page.evaluate(() => localStorage.clear());
       await page.reload();
       await page.getByRole('button', { name: 'Agree and continue', exact: true }).click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible({ timeout: 45000 });
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({ timeout: 45000 });
       await navigate('wellness');
       await expect(wellness.locator('textarea')).toHaveValue('Fictional QA note: a short walk helped me take a break.');
       for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1280, height: 900 }]]) {
         await page.setViewportSize(viewport);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await testInfo.attach(`fictional-wellness-${name}`, {
-          body: await wellness.locator('form').screenshot({ style: '#aim-main-header, #aim-primary-nav, #aim-primary-nav * { visibility: hidden !important; }' }),
+          body: await wellness.locator('form').screenshot({ style: '#aim-main-header, #aim-life-spaces-menu, #aim-life-spaces-menu * { visibility: hidden !important; }' }),
           contentType: 'image/png',
         });
       }
@@ -301,14 +301,14 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       const form = page.locator('form').filter({ has: page.locator('input[type="email"]') });
       await enterCredentials();
       await form.locator('button[type="submit"]').click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible({ timeout: 45000 });
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({ timeout: 45000 });
       await navigate('planner');
       await expect(page.locator('#daily-planner-module')).toContainText(savedPlan.priorityTasks[0].task);
       expect(await readDocument(`daily_plans/${savedPlan.date}`)).toEqual(savedPlan);
       await navigate('scanner');
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Illustration clients');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      const screenshotOptions = { style: '#aim-main-header, #aim-primary-nav, #aim-primary-nav * { opacity: 0 !important; visibility: hidden !important; }' };
+      const screenshotOptions = { style: '#aim-main-header, #aim-life-spaces-menu, #aim-life-spaces-menu * { opacity: 0 !important; visibility: hidden !important; }' };
       await testInfo.attach('fictional-opportunity-phone', { body: await page.locator('#opportunity-scanner-screen').screenshot(screenshotOptions), contentType: 'image/png' });
       await page.setViewportSize({ width: 1280, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

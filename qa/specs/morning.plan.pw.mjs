@@ -1,0 +1,32 @@
+import { test, expect } from '@playwright/test';
+test('morning plan recovers after failure, saves generated work without undefined fields, and retains completed work on reload', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/api/aim/plan', async route => {
+    attempts++;
+    const body = route.request().postDataJSON();
+    expect(body.type).toBe('morning');
+    expect(body.dayNotes).toContain('Write one paragraph');
+    if (attempts === 1) return route.fulfill({ status:503, json:{ code:'AI_UNAVAILABLE' } });
+    await route.fulfill({ json:{
+      theme:'Finish a paragraph', mindsetReminder:'One step at a time',
+      topThreePriorityTasks:[{ task:'Write a paragraph', description:'Open the draft and save a paragraph.', category:'Personal', timeEstimate:'15m', impact:'High' }],
+      timeBlocks:[{ time:'10:00 - 10:15', title:'Write a paragraph', details:'Write and save the paragraph.' }]
+    }});
+  });
+  await page.goto('/qa/plan-harness/?morning');
+  await page.getByRole('button',{name:'Morning check-in',exact:true}).click();
+  await page.locator('textarea').first().fill('Write one paragraph');
+  const make = page.getByRole('button',{name:'Make my daily plan',exact:true});
+  await make.click();
+  await expect(page.getByLabel('Plan notification')).toContainText('Error generating morning plan');
+  await expect(page.getByLabel('Saved plan state')).toContainText('Send the draft');
+  await expect(page.getByLabel('Saved plan state')).not.toContainText('Write a paragraph');
+  await expect(page.locator('textarea').first()).toHaveValue('Write one paragraph');
+  await make.click();
+  await expect(page.getByLabel('Plan notification')).toContainText('Today’s plan is ready');
+  await expect(page.getByLabel('Saved plan state')).toContainText('Write a paragraph');
+  await expect(page.getByLabel('Saved plan state')).toContainText('"completed":true');
+  await page.reload();
+  await expect(page.getByLabel('Saved plan state')).toContainText('Write a paragraph');
+  await expect(page.getByLabel('Saved plan state')).toContainText('Send the draft');
+});

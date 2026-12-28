@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DailyPlannerModule } from '../../src/components/modules/DailyPlannerModule';
 import { ConversationalHomeModule } from '../../src/components/modules/ConversationalHomeModule';
 import { DEFAULT_PROFILE, DEFAULT_DAILY_PLAN, storageService } from '../../src/services/storage';
 import '../../src/index.css';
@@ -33,4 +34,20 @@ function Harness() {
     {profile.onboardingCompleted && <section aria-label="Saved plan"><h2>Your saved plan</h2><p>{plan.theme}</p><p>{plan.priorityTasks[0]?.task}</p><p>{chat.at(-1)?.content}</p></section>}
   </main>;
 }
-createRoot(document.getElementById('root')).render(<Harness/>);
+const plannerKey = 'fictional-morning-plan';
+const morningInitial = { ...DEFAULT_DAILY_PLAN, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
+function MorningHarness() {
+  const [plan, setPlan] = useState(() => JSON.parse(localStorage.getItem(plannerKey) || 'null') || morningInitial);
+  const [toast, setToast] = useState('');
+  const save = next => {
+    if (Object.values(next).some(value => value === undefined)) throw new Error('Firestore rejects undefined fields');
+    localStorage.setItem(plannerKey, JSON.stringify(next)); setPlan(next);
+  };
+  return <main className="min-h-screen bg-slate-950 text-white p-3">
+    <output aria-label="Plan notification">{toast}</output>
+    <DailyPlannerModule dailyPlan={plan} userProfile={{ ...DEFAULT_PROFILE, id:userId, onboardingCompleted:true }} goals={[]}
+      onUpdatePlan={save} onUpdateProfile={()=>{}} onToast={setToast}/>
+    <output aria-label="Saved plan state">{JSON.stringify(plan)}</output>
+  </main>;
+}
+createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).has('morning') ? <MorningHarness/> : <Harness/>);

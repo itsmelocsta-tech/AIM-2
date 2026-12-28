@@ -154,7 +154,8 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           timeBlocks: reconcileTimeBlocks(dailyPlan.timeBlocks, generatedBlocks),
           mindsetReminder: hasNewPlan ? planData.mindsetReminder || dailyPlan.mindsetReminder : dailyPlan.mindsetReminder,
           notes: morningNotes || dailyPlan.notes,
-          eveningReflection: dailyPlan.eveningReflection,
+          // Firestore rejects explicit undefined values; preserve a real reflection if present.
+          ...(dailyPlan.eveningReflection === undefined ? {} : { eveningReflection: dailyPlan.eveningReflection }),
         };
 
         onUpdatePlan(newPlan);

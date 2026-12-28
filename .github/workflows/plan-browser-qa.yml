@@ -28,7 +28,7 @@ jobs:
         if: always()
         run: |
           echo "QA runner: Playwright; tested head: ${{ github.event.pull_request.head.sha || github.sha }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Production starting-plan screen with fictional saved results, phone and desktop. Checks restored legacy labels, plan choice, save confirmation, reload and viewport bounds. Does not establish live Gemini writing quality or Firebase persistence." >> "$GITHUB_STEP_SUMMARY"
+          echo "Production starting-plan and morning-planner screens with fictional API/local saves, phone and desktop. Checks plan choice, save confirmation, bounded error recovery, retry and reload with completed work preserved. Does not establish live Gemini writing quality or Firebase persistence." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -48,7 +48,6 @@ import { GlobalQuickInput } from './components/common/GlobalQuickInput';
 import { ConversationalHomeModule } from './components/modules/ConversationalHomeModule';
 import { FirstRunGuide } from './components/modules/FirstRunGuide';
 import { useContextualNavigation } from './hooks/useContextualNavigation';
-import { ContextualNavigation } from './components/common/ContextualNavigation';
 import { DEFAULT_ENTITLEMENT, hasPremiumAccess } from './services/entitlementService';
 import { fetchEntitlement } from './services/entitlementApi';
 import { UpgradeModal } from './components/common/UpgradeModal';
@@ -523,12 +522,12 @@ export default function App() {
         activeTab={currentTab}
         setActiveTab={setActiveTab}
         unlockedSpacesCount={totalLearnedItems}
+        availableModules={unlockedModules}
+        onNavigateToSpace={id => id === 'relationships' ? requirePremiumUi(() => setActiveTab(id)) : setActiveTab(id)}
         isOnboarding={isOnboarding || Boolean(guideStep)}
         showLibrary={unlockedModules.has('memory')}
       />
 
-      {!isOnboarding && !guideStep && <ContextualNavigation availableModules={unlockedModules} activeTab={currentTab}
-        onNavigate={id => id === 'relationships' ? requirePremiumUi(() => setActiveTab(id)) : setActiveTab(id)} />}
 
       {/* Main Content Area */}
       <main id="aim-main-content" className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6">
