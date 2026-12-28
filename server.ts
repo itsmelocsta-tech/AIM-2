@@ -14,6 +14,7 @@ import { requireAuth } from './server/firebaseAdmin';
 import { readEntitlement, requirePremium } from './server/entitlementService';
 import { compareCrystalLayers } from './server/crystalOptics';
 import { generateWithFallback } from './server/generateWithFallback';
+import { parseDailyPlanResponse, parseStartingPlanResponse, acceptsPlanText } from './server/planResponse';
 import { specialistInstruction } from './server/specialistRouter';
 import { deleteAccount } from './server/accountDeletion';
 import { reportAiContent } from './server/aiContentReports';
@@ -425,29 +426,34 @@ Return a structured JSON object strictly with the following schema:
 
 // Daily Planning & Reflection Endpoint
 app.post('/api/aim/plan', async (req: Request, res: Response) => {
-  const { type, energyLevel, availableHours, goals, dayNotes, userProfile } = req.body;
+  const { type, energyLevel = 8, availableHours = 8, goals = [], dayNotes, userProfile } = req.body ?? {};
   const isMorning = type === 'morning';
+  if ((type !== 'morning' && type !== 'evening') ||
+      typeof energyLevel !== 'number' || !Number.isFinite(energyLevel) || energyLevel < 1 || energyLevel > 10 ||
+      typeof availableHours !== 'number' || !Number.isFinite(availableHours) || availableHours < 0 || availableHours > 24 ||
+      !Array.isArray(goals) || goals.some(goal => typeof goal !== 'string') ||
+      (dayNotes !== undefined && typeof dayNotes !== 'string')) {
+    return res.status(400).json({ error: 'Check your plan type, energy level, available time and goals.', code: 'INVALID_PLAN_INPUT' });
+  }
+  if (isMorning && availableHours === 0) {
+    return res.json({ theme: 'No new work planned', topThreePriorityTasks: [], timeBlocks: [], mindsetReminder: 'Keep the work you already planned.', source: 'no-availability' });
+  }
 
-  // Query Shared Intelligence Planner Scaffolding
-  const sharedIntel = AIMSharedIntelligenceService.getInstance();
-  const plannerContext = sharedIntel.preparePlannerContext({
-    energyLevel: energyLevel || 8,
-    availableHours: availableHours || 8,
-    activeGoals: goals || [],
-    userProfile,
-    dayNotes,
-  });
-
-  
-
+  const hasGoal = goals.some((goal: string) => goal.trim());
+  const requiresTask = isMorning && (hasGoal || Boolean(dayNotes?.trim()));
   try {
+    // Keep the entire planning path inside the recovery boundary.
+    const sharedIntel = AIMSharedIntelligenceService.getInstance();
+    const plannerContext = sharedIntel.preparePlannerContext({
+      energyLevel, availableHours, activeGoals: goals, userProfile, dayNotes,
+    });
     const ai = getGenAI();
 
     const prompt = isMorning
       ? `Generate an Ideal Daily Master Plan for AIM Life OS.
 ${plannerContext.plannerSystemDirective}
-Energy level: ${energyLevel || 'High (8/10)'}
-Available productive hours: ${availableHours || 8}
+Energy level: ${energyLevel}/10
+Available productive hours: ${availableHours}
 Long-term Goals: ${JSON.stringify(goals || [])}
 Notes/intent for today: ${dayNotes || 'None provided.'}
 Build around the user's actual goals and notes. Do not invent clients, deadlines, projects, or completed work. If there is no usable goal or intent, return empty task and time-block arrays so the user can add a priority.
@@ -465,7 +471,7 @@ Each priority task needs a specific "task" title, numbered "description" with a 
 Each time block needs "time", "title", and numbered "details". Use the person's available hours and their own repeatable setup when provided. Return empty arrays if no real priority was supplied.`
       : `Analyze the user's Evening Day Review for AIM Life OS.
 Day notes / completed tasks: ${dayNotes || 'No tasks or reflection provided.'}
-Energy / Mood: ${energyLevel || '7/10'}
+Energy / Mood: ${energyLevel}/10
 ${plannerContext.plannerSystemDirective}
 Only list wins from confirmed completed tasks in the notes. If none were completed, return an empty winsAcknowledged array. Do not invent progress or identify a pattern without evidence. Keep adjustments grounded in the person's own setup and circumstances.
 
@@ -487,14 +493,16 @@ Return JSON with:
       config: {
         systemInstruction: "You are AIM Life OS Planner. Provide structured, realistic, empowering planning. Output valid JSON.",
         responseMimeType: "application/json"
-      }
+      },
+      acceptsText: text => acceptsPlanText(text, value => parseDailyPlanResponse(value, isMorning, requiresTask)),
     });
 
-    const parsed = JSON.parse(response.text || '{}');
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(isMorning ? parsed.topThreePriorityTasks : parsed.winsAcknowledged) || !Array.isArray(isMorning ? parsed.timeBlocks : parsed.adjustmentsForTomorrow)) throw new Error('AI_INVALID_PLAN_SCHEMA');
-    res.json(parsed);
-  } catch (error: any) {
-    console.warn('Planner generation unavailable:', error?.message);
+    res.json(parseDailyPlanResponse(response.text, isMorning, requiresTask));
+  } catch (error) {
+    if (error instanceof Error && error.message === 'AI_CONTENT_BLOCKED') {
+      return res.status(422).json({ error: 'AIM could not safely process this plan. Please revise the request.', code: 'AI_CONTENT_BLOCKED' });
+    }
+    console.warn('Planner generation unavailable or unusable.');
     res.status(503).json({ error: 'AIM could not generate your plan right now. Please retry.', code: 'AI_UNAVAILABLE' });
   }
 });
@@ -790,25 +798,13 @@ Return strictly valid JSON matching this schema:
       config: {
         systemInstruction: "You are AIM. Build realistic plans from the three answers. Use short, everyday words. Output strictly valid JSON.",
         responseMimeType: "application/json"
-      }
+      },
+      acceptsText: text => acceptsPlanText(text, parseStartingPlanResponse),
     });
 
-    const parsed = JSON.parse(response.text || '{}');
-    if (!Array.isArray(parsed?.pathways) || !parsed.pathways.length ||
-        !Array.isArray(parsed?.analysis?.hiddenStrengths) ||
-        !Array.isArray(parsed?.analysis?.primaryBottlenecks) ||
-        parsed.pathways.some((pathway: any) => !pathway?.id || !pathway?.title ||
-          !Array.isArray(pathway.actionPlan48h) || !Array.isArray(pathway.obstaclesNeutralized)) ||
-        !parsed?.synthesizedProfile?.desiredIdentity ||
-        !Array.isArray(parsed?.suggestedInitialGoals) ||
-        parsed.suggestedInitialGoals.some((goal: any) => !goal?.title || !Array.isArray(goal.milestones)) ||
-        !Array.isArray(parsed?.suggestedTodayTasks) ||
-        parsed.suggestedTodayTasks.some((task: any) => !task?.task)) {
-      throw new Error('Starting plan analysis was incomplete');
-    }
-    res.json(parsed);
-  } catch (error: any) {
-    console.warn('Cross-reference analysis unavailable:', error?.message);
+    res.json(parseStartingPlanResponse(response.text));
+  } catch {
+    console.warn('Cross-reference analysis unavailable or unusable.');
     res.status(503).json({ error: 'AIM cannot build a starting plan right now. Your answers were not changed.' });
   }
 });

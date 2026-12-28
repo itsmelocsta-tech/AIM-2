@@ -6,6 +6,8 @@ const SAFE_USE = 'Do not generate content that exploits children, facilitates fr
 /** Bound the entire fallback chain. Never switch models to evade a safety block. */
 export async function generateWithFallback(ai: Pick<GoogleGenAI, 'models'>, params: {
   contents: any; config?: any; preferredModel?: string;
+  /** Optional feature-specific output validation, within the same bounded model chain. */
+  acceptsText?: (text: string) => boolean;
 }): Promise<any> {
   // Current stable text models with a free tier; 2.5 access is restricted for
   // projects without legacy usage. Keep explicit owner model overrides first.
@@ -33,7 +35,12 @@ export async function generateWithFallback(ai: Pick<GoogleGenAI, 'models'>, para
       if (response.promptFeedback?.blockReason || response.candidates?.some(candidate => ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST'].includes(String(candidate.finishReason)))) {
         throw new Error('AI_CONTENT_BLOCKED');
       }
-      if (response.text?.trim()) return response;
+      const text = response.text;
+      if (text?.trim()) {
+        if (!params.acceptsText || params.acceptsText(text)) return response;
+        // A non-empty but incomplete response is not a successful plan.
+        console.info(`[GenAI] ${model} returned unusable structured output; checking the next configured model.`);
+      }
     } catch (error) {
       if (error instanceof Error && error.message === 'AI_CONTENT_BLOCKED') throw error;
       // Do not log provider errors: they can contain prompts or credential-bearing requests.

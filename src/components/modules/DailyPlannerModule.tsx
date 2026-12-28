@@ -20,8 +20,10 @@ import {
   Flame,
   Target,
 } from 'lucide-react';
-import { DailyPlan, PriorityTask, TimeBlock, UserProfile, Goal } from '../../types';
-import { api } from '../../services/api';
+import { DailyPlan, PriorityTask, TimeBlock, UserProfile, Goal, AIMProject } from '../../types';
+import { api, PlanGenerationError } from '../../services/api';
+import { AuthenticationError } from '../../services/authenticatedFetch';
+import { buildPlanningContext, ensureNextAction } from '../../services/nextActionPlanner';
 import { driveService } from '../../services/driveService';
 import { ensureDetailedTaskGuidance } from '../../utils/taskGuidance';
 import { groundedEveningReflection, morningPlanContext, nextFinisherTask, reconcilePriorityTasks, reconcileTimeBlocks } from '../../services/finishingWorkflow';
@@ -30,6 +32,8 @@ interface DailyPlannerProps {
   dailyPlan: DailyPlan;
   userProfile: UserProfile;
   goals: Goal[];
+  projects?: AIMProject[];
+  onSaveGeneratedPlan?: (plan: DailyPlan) => Promise<boolean>;
   onUpdatePlan: (plan: DailyPlan) => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onToast: (msg: string) => void;
@@ -41,6 +45,8 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   dailyPlan,
   userProfile,
   goals,
+  projects = [],
+  onSaveGeneratedPlan,
   onUpdatePlan,
   onUpdateProfile,
   onToast,
@@ -109,66 +115,91 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
     onToast('Priority task added to today’s plan.');
   };
 
-  // Run Morning check-inment with AIM AI
+  // Run morning planning. Preserve actual work even if the AI service is unavailable.
   const handleGenerateMorningPlan = async () => {
     setIsGenerating(true);
-    try {
-      const activeGoalTitles = goals.filter((g) => g.status === 'active').map((g) => g.title);
-      const planData = await api.generateDailyPlan({
-        type: 'morning',
-        energyLevel,
-        availableHours,
-        goals: activeGoalTitles,
-        dayNotes: morningPlanContext(morningNotes, driftTrigger, protectiveRoutine),
-      });
-
-      if (planData) {
-        const generatedTasks: PriorityTask[] = planData.source === 'fallback' ? [] :
-          (Array.isArray(planData.topThreePriorityTasks) ? planData.topThreePriorityTasks : [])
-            .filter((t: any) => typeof t?.task === 'string' && t.task.trim())
-            .map((t: any, idx: number) => ({
-            id: 'pt-' + idx + '-' + Date.now(),
-            task: t.task.trim(),
-            description: ensureDetailedTaskGuidance(t.task, t.description),
-            category: t.category || 'Business',
-            timeEstimate: t.timeEstimate || '60m',
-            impact: t.impact || 'High',
-            completed: false,
-          }));
-        const hasNewPlan = generatedTasks.length > 0;
-        const generatedBlocks: TimeBlock[] = hasNewPlan && Array.isArray(planData.timeBlocks) ? planData.timeBlocks
-          .filter((b: any) => typeof b?.title === 'string' && b.title.trim())
-          .map((b: any, idx: number) => ({
-            id: 'tb-' + idx + '-' + Date.now(),
-            time: b.time || '',
-            title: b.title.trim(),
-            details: ensureDetailedTaskGuidance(b.title, b.details),
-            completed: false,
-          })) : [];
-        const newPlan: DailyPlan = {
-          date: dailyPlan.date,
-          theme: hasNewPlan ? planData.theme || dailyPlan.theme : dailyPlan.theme,
-          energyLevel,
-          availableHours,
-          priorityTasks: reconcilePriorityTasks(dailyPlan.priorityTasks, generatedTasks),
-          timeBlocks: reconcileTimeBlocks(dailyPlan.timeBlocks, generatedBlocks),
-          mindsetReminder: hasNewPlan ? planData.mindsetReminder || dailyPlan.mindsetReminder : dailyPlan.mindsetReminder,
-          notes: morningNotes || dailyPlan.notes,
-          eveningReflection: dailyPlan.eveningReflection,
-        };
-
-        onUpdatePlan(newPlan);
-        saveFinishingSystem();
-        setActiveMode('plan');
-        onToast(planData.source === 'fallback'
-          ? 'AIM could not generate a new plan. Your existing tasks were kept; you can add one below.'
-          : hasNewPlan ? 'Today’s plan is ready. Start with one task you can finish.'
-            : 'No concrete task was generated. Add one priority below to begin.');
+    const context = { profile: userProfile, goals, projects };
+    const planning = buildPlanningContext(context);
+    const basePlan: DailyPlan = {
+      ...dailyPlan, energyLevel, availableHours,
+      notes: morningNotes.trim() || dailyPlan.notes,
+    };
+    // Never write optional undefined fields to Firestore.
+    if (basePlan.eveningReflection === undefined) delete basePlan.eveningReflection;
+    const finish = async (plan: DailyPlan, message: string) => {
+      saveFinishingSystem();
+      setActiveMode('plan');
+      if (onSaveGeneratedPlan) {
+        const synced = await onSaveGeneratedPlan(plan);
+        onToast(synced ? message : message + ' Kept on this device; cloud sync not confirmed.');
       } else {
-        onToast('AIM could not generate a plan. Add one priority below to begin.');
+        onUpdatePlan(plan);
+        onToast(message);
       }
-    } catch (e) {
-      onToast('Error generating morning plan');
+    };
+    const fallback = async () => {
+      const next = ensureNextAction(basePlan, context);
+      const hasAction = next.priorityTasks.some(t => !t.completed);
+      await finish(next, hasAction
+        ? 'AI is unavailable. Your next step is ready from your saved goals and tasks.'
+        : 'AI is unavailable. Your completed work is preserved; no new task was added.');
+    };
+    try {
+      if (availableHours === 0) {
+        await finish(basePlan, 'No new work planned. Your existing tasks are preserved.');
+        return;
+      }
+      let planData;
+      try {
+        planData = await api.generateDailyPlan({
+          type: 'morning', energyLevel, availableHours,
+          goals: planning.goals,
+          dayNotes: [morningPlanContext(morningNotes, driftTrigger, protectiveRoutine), planning.notes].filter(Boolean).join('\n'),
+        });
+      } catch (error) {
+        if (error instanceof AuthenticationError) {
+          onToast('Please sign in again to generate your plan.');
+          return;
+        }
+        if (error instanceof PlanGenerationError && error.status < 500 && error.status !== 429) {
+          onToast(error.status === 422 ? 'AIM could not safely process this request. Please revise your notes.' : 'AIM could not accept this request. Check your settings and try again.');
+          return;
+        }
+        await fallback();
+        return;
+      }
+      const generatedTasks: PriorityTask[] = planData?.source !== 'fallback' &&
+        Array.isArray(planData?.topThreePriorityTasks)
+        ? planData.topThreePriorityTasks
+          .filter((t: any) => typeof t?.task === 'string' && t.task.trim())
+          .map((t: any, idx: number) => ({
+            id: 'pt-' + idx + '-' + Date.now(), task: t.task.trim(),
+            description: ensureDetailedTaskGuidance(t.task, t.description),
+            category: t.category || 'Business', timeEstimate: t.timeEstimate || '60m',
+            impact: t.impact || 'High', completed: false,
+          })) : [];
+      if (!generatedTasks.length) {
+        await fallback();
+        return;
+      }
+      const generatedBlocks: TimeBlock[] = Array.isArray(planData.timeBlocks) ? planData.timeBlocks
+        .filter((b: any) => typeof b?.title === 'string' && b.title.trim())
+        .map((b: any, idx: number) => ({
+          id: 'tb-' + idx + '-' + Date.now(), time: b.time || '', title: b.title.trim(),
+          details: ensureDetailedTaskGuidance(b.title, b.details), completed: false,
+        })) : [];
+      const newPlan = ensureNextAction({
+        ...basePlan,
+        theme: planData.theme || dailyPlan.theme,
+        priorityTasks: reconcilePriorityTasks(dailyPlan.priorityTasks, generatedTasks),
+        timeBlocks: reconcileTimeBlocks(dailyPlan.timeBlocks, generatedBlocks),
+        mindsetReminder: planData.mindsetReminder || dailyPlan.mindsetReminder,
+      }, context);
+      await finish(newPlan, newPlan.priorityTasks.some(t => !t.completed)
+        ? 'Today’s plan is ready. Start with one task you can finish.'
+        : 'Your completed work is preserved. No new unfinished task was generated.');
+    } catch {
+      onToast('Your plan could not be saved. Please try again.');
     } finally {
       setIsGenerating(false);
     }

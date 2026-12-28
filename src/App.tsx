@@ -58,6 +58,7 @@ import { scheduleRepository } from './services/repositories/scheduleRepository';
 import { AuthModal } from './components/auth/AuthModal';
 import { getTodayDateString } from './utils/dateTimeUtils';
 import { voiceEngine } from './services/voiceService';
+import { prepareTodayPlan } from './services/nextActionPlanner';
 import { ReportAiResponse } from './components/common/ReportAiResponse';
 
 export default function App() {
@@ -106,7 +107,8 @@ export default function App() {
       try {
         setEntitlement(await fetchEntitlement());
         // Local caches predate account scoping. Never show one person's cache to another.
-        if (storageService.getProfile().id !== user.uid) {
+        const sameAccountCache = storageService.getProfile().id === user.uid;
+        if (!sameAccountCache) {
           storageService.clearAllData();
           setChatMessages([...DEFAULT_CHAT]);
           setDriveState({ isConnected: false, accessToken: null, userEmail: null, lastSyncTime: null, syncedFiles: [] });
@@ -168,10 +170,22 @@ export default function App() {
         setMemories(remoteMemories || []);
         setWellnessLogs(remoteWellness || []);
         setLifeUpdates(remoteLifeUpdates || []);
-        setDailyPlan(remotePlan || { ...DEFAULT_DAILY_PLAN, date: today });
-        if (remotePlan) {
+        const cachedPlan = sameAccountCache ? storageService.getDailyPlan(today) : null;
+        const basePlan = remotePlan || cachedPlan || { ...DEFAULT_DAILY_PLAN, date: today };
+        const plan = remoteProfile ? prepareTodayPlan(basePlan, {
+          profile: remoteProfile, goals: remoteGoals || [], projects: remoteProjects || [],
+        }) : basePlan;
+        setDailyPlan(plan);
+        storageService.saveDailyPlan(plan);
+        if (plan !== basePlan || (!remotePlan && plan.priorityTasks.length)) {
+          // Show the usable plan immediately; never block account loading on a cloud write.
+          firestoreRepository.saveUserDailyPlan(user.uid, plan).catch(() => {
+            if (!isCancelled) showToast('Today’s plan is on this device; cloud sync not confirmed.');
+          });
+        }
+        if (plan) {
           try {
-            scheduleRepository.syncDayFromPlan(user.uid, remotePlan, remoteProfile?.timeZone);
+            scheduleRepository.syncDayFromPlan(user.uid, plan, remoteProfile?.timeZone);
           } catch (error) {
             console.warn('[App] Could not rebuild the coach schedule from this plan:', error);
           }
@@ -303,6 +317,29 @@ export default function App() {
     storageService.saveDailyPlan(plan);
     if (user?.uid) {
       firestoreRepository.saveUserDailyPlan(user.uid, plan).catch(console.warn);
+    }
+  };
+
+  const handleSaveGeneratedPlan = async (plan: DailyPlan): Promise<boolean> => {
+    if (!user?.uid || storageService.getProfile().id !== user.uid) return false;
+    setDailyPlan(plan);
+    storageService.saveDailyPlan(plan);
+    try {
+      scheduleRepository.syncDayFromPlan(user.uid, plan, userProfile.timeZone);
+    } catch {
+      console.warn('[App] Could not sync generated time blocks.');
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // Offline Firebase may queue a write indefinitely. Keep the local plan usable.
+      return await Promise.race([
+        firestoreRepository.saveUserDailyPlan(user.uid, plan).then(() => true),
+        new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 8000); }),
+      ]);
+    } catch {
+      return false;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   };
 
@@ -686,6 +723,8 @@ export default function App() {
             dailyPlan={dailyPlan}
             userProfile={userProfile}
             goals={goals}
+            projects={aimProjects}
+            onSaveGeneratedPlan={handleSaveGeneratedPlan}
             onUpdatePlan={handleUpdateDailyPlan}
             onUpdateProfile={handleUpdateProfile}
             onToast={showToast}
