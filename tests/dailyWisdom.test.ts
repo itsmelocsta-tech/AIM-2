@@ -15,7 +15,7 @@ it('chooses the same author but a context-sensitive teaching when capacity is lo
   for (const day of [27,28,29,30]) {
     const plan = {...DEFAULT_DAILY_PLAN,date:'2026-12-'+day,energyLevel:2,availableHours:0};
     expect(getDailyWisdom(plan).author).toBe(getDailyWisdom({...plan,energyLevel:8,availableHours:6}).author);
-    expect(getDailyWisdom(plan).themes.some(theme=>theme==='rest'||theme==='adaptation'||theme==='purpose')).toBe(true);
+    expect(getDailyWisdom(plan).themes).toContain('rest');
   }
   expect(DAILY_WISDOM.every(entry=>entry.reflection && entry.application)).toBe(true);
 });

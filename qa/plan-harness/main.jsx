@@ -39,9 +39,10 @@ function Harness() {
 const plannerKey = 'fictional-morning-plan';
 const morningGoal = {id:'art',title:'Finish my art book',why:'Finish my book',category:'Creative Projects',targetDate:'2027-01-30',currentProgress:10,obstacles:[],milestones:[{id:'sketch',title:'Finish a sketch',completed:false}],status:'active',createdAt:'2026-12-01'};
 const morningProfile = { ...DEFAULT_PROFILE, id:userId, onboardingCompleted:true };
-const morningInitial = { ...DEFAULT_DAILY_PLAN, timeBlocks:[{id:'fixture-block', time:'10:00 - 10:15', title:'Saved time block',details:'Do the saved work',completed:false}], eveningReflection:{summary:'Previously saved evening reflection',winsAcknowledged:[],patternsIdentified:[],adjustmentsForTomorrow:[],closingThought:'Rest',userNotes:'Saved note'}, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
+const morningInitial = { ...DEFAULT_DAILY_PLAN, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
+const layoutInitial = { ...morningInitial, timeBlocks:[{id:'fixture-block', time:'10:00 - 10:15', title:'Saved time block',details:'Do the saved work',completed:false}], eveningReflection:{summary:'Previously saved evening reflection',winsAcknowledged:[],patternsIdentified:[],adjustmentsForTomorrow:[],closingThought:'Rest',userNotes:'Saved note'}, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
 function MorningHarness() {
-  const [plan, setPlan] = useState(() => JSON.parse(localStorage.getItem(plannerKey) || 'null') || (new URLSearchParams(location.search).has('empty') ? prepareTodayPlan(DEFAULT_DAILY_PLAN,{profile:morningProfile,goals:[morningGoal],projects:[]}) : morningInitial));
+  const [plan, setPlan] = useState(() => JSON.parse(localStorage.getItem(plannerKey) || 'null') || (new URLSearchParams(location.search).has('empty') ? prepareTodayPlan(DEFAULT_DAILY_PLAN,{profile:morningProfile,goals:[morningGoal],projects:[]}) : new URLSearchParams(location.search).has('layout') ? layoutInitial : morningInitial));
   const [toast, setToast] = useState('');
   const save = next => {
     if (Object.values(next).some(value => value === undefined)) throw new Error('Firestore rejects undefined fields');

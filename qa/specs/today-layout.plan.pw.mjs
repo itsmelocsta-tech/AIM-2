@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 test('Today’s Plan puts priorities directly beneath horizon buttons, wisdom next and finishing reminder at the bottom',async ({page},testInfo)=>{
-  await page.goto('/qa/plan-harness/?morning');
+  await page.goto('/qa/plan-harness/?morning&layout');
   await expect(page.getByRole('heading',{name:'Today’s Plan',exact:true})).toBeVisible();
   const content=page.getByTestId('todays-plan-content');
   const children=content.locator(':scope > section');
@@ -28,4 +28,26 @@ test('Today’s Plan puts priorities directly beneath horizon buttons, wisdom ne
   await expect(page.getByLabel('Saved evening reflection')).toContainText('Previously saved evening reflection');
   await page.getByRole('button',{name:'Return to Today’s Plan'}).click();
   await expect(content).toBeVisible();
+});
+
+test('evening reflection remains functional from Check-In and persists without returning a box to Today’s Plan',async ({page})=>{
+  await page.route('**/api/aim/plan',async route=>{
+    const input=route.request().postDataJSON();
+    expect(input.type).toBe('evening');
+    expect(input.dayNotes).toContain('A genuine result');
+    await route.fulfill({json:{summary:'A useful day',winsAcknowledged:['Send the draft'],patternsIdentified:[],adjustmentsForTomorrow:['Prepare notes'],closingThought:'Rest'}});
+  });
+  await page.goto('/qa/plan-harness/?morning&layout');
+  await page.getByRole('button',{name:'Open Check-In fixture'}).click();
+  await page.getByText('Evening reflection',{exact:true}).click();
+  await page.getByLabel('What went well? What was hard? What did you learn?').fill('A genuine result');
+  await page.getByRole('button',{name:'Complete evening reflection',exact:true}).click();
+  await expect(page.getByLabel('Plan notification')).toContainText('Your evening review was saved');
+  await expect(page.getByLabel('Saved evening reflection')).toContainText('A genuine result');
+  await page.reload();
+  await expect(page.getByTestId('todays-plan-content')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Saved evening reflection'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Open Check-In fixture'}).click();
+  await page.getByText('Evening reflection',{exact:true}).click();
+  await expect(page.getByLabel('Saved evening reflection')).toContainText('A genuine result');
 });
