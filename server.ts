@@ -1266,11 +1266,9 @@ app.post('/api/aim/context/check-in', async (req: Request, res: Response) => {
 
     // Conflict detection rules based strictly on user's actual context:
     const hasNoCar = context && (context.hasPersonalVehicle === false || context.transportation?.hasPersonalVehicle === false);
-    const needsEmployerCar = context && (context.needsEmployerVehicle === true || context.transportation?.needsEmployerVehicle === true);
 
     if (
       hasNoCar &&
-      needsEmployerCar &&
       (lower.includes('using my car') ||
         lower.includes('my personal vehicle') ||
         lower.includes('bought a car') ||

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DailyPlannerModule } from '../../src/components/modules/DailyPlannerModule';
+import { EveningReflectionPanel } from '../../src/components/modules/EveningReflectionPanel';
 import { ConversationalHomeModule } from '../../src/components/modules/ConversationalHomeModule';
 import { DEFAULT_PROFILE, DEFAULT_DAILY_PLAN, storageService } from '../../src/services/storage';
 import { prepareTodayPlan } from '../../src/services/nextActionPlanner';
@@ -38,7 +39,7 @@ function Harness() {
 const plannerKey = 'fictional-morning-plan';
 const morningGoal = {id:'art',title:'Finish my art book',why:'Finish my book',category:'Creative Projects',targetDate:'2027-01-30',currentProgress:10,obstacles:[],milestones:[{id:'sketch',title:'Finish a sketch',completed:false}],status:'active',createdAt:'2026-12-01'};
 const morningProfile = { ...DEFAULT_PROFILE, id:userId, onboardingCompleted:true };
-const morningInitial = { ...DEFAULT_DAILY_PLAN, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
+const morningInitial = { ...DEFAULT_DAILY_PLAN, timeBlocks:[{id:'fixture-block', time:'10:00 - 10:15', title:'Saved time block',details:'Do the saved work',completed:false}], eveningReflection:{summary:'Previously saved evening reflection',winsAcknowledged:[],patternsIdentified:[],adjustmentsForTomorrow:[],closingThought:'Rest',userNotes:'Saved note'}, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
 function MorningHarness() {
   const [plan, setPlan] = useState(() => JSON.parse(localStorage.getItem(plannerKey) || 'null') || (new URLSearchParams(location.search).has('empty') ? prepareTodayPlan(DEFAULT_DAILY_PLAN,{profile:morningProfile,goals:[morningGoal],projects:[]}) : morningInitial));
   const [toast, setToast] = useState('');
@@ -46,10 +47,12 @@ function MorningHarness() {
     if (Object.values(next).some(value => value === undefined)) throw new Error('Firestore rejects undefined fields');
     localStorage.setItem(plannerKey, JSON.stringify(next)); setPlan(next);
   };
+  const [checkIn,setCheckIn] = useState(false);
   return <main className="min-h-screen bg-slate-950 text-white p-3">
+    <button type="button" onClick={()=>setCheckIn(value=>!value)}>{checkIn ? 'Return to Today’s Plan' : 'Open Check-In fixture'}</button>
     <output aria-label="Plan notification">{toast}</output>
-    <DailyPlannerModule dailyPlan={plan} userProfile={morningProfile} goals={[morningGoal]}
-      onUpdatePlan={save} onUpdateProfile={()=>{}} onToast={setToast}/>
+    {checkIn ? <EveningReflectionPanel dailyPlan={plan} userProfile={morningProfile} goals={[morningGoal]} onSavePlan={async next=>{save(next);return true;}} onUpdateProfile={()=>{}} onToast={setToast}/> : <DailyPlannerModule dailyPlan={plan} userProfile={morningProfile} goals={[morningGoal]}
+      onUpdatePlan={save} onUpdateProfile={()=>{}} onToast={setToast}/>}
     <output aria-label="Saved plan state">{JSON.stringify(plan)}</output>
   </main>;
 }

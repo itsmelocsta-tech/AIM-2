@@ -37,6 +37,7 @@ import { HistoryModule } from './components/modules/HistoryModule';
 import { SettingsModule } from './components/modules/SettingsModule';
 import { LifeUpdateModule } from './components/modules/LifeUpdateModule';
 import { DailyPlannerModule } from './components/modules/DailyPlannerModule';
+import { EveningReflectionPanel } from './components/modules/EveningReflectionPanel';
 import { GoalManifestationModule } from './components/modules/GoalManifestationModule';
 import { MemoryCategorizerModule } from './components/modules/MemoryCategorizerModule';
 import { WellnessEngineModule } from './components/modules/WellnessEngineModule';
@@ -48,7 +49,6 @@ import { GlobalQuickInput } from './components/common/GlobalQuickInput';
 import { ConversationalHomeModule } from './components/modules/ConversationalHomeModule';
 import { FirstRunGuide } from './components/modules/FirstRunGuide';
 import { useContextualNavigation } from './hooks/useContextualNavigation';
-import { ContextualNavigation } from './components/common/ContextualNavigation';
 import { DEFAULT_ENTITLEMENT, hasPremiumAccess } from './services/entitlementService';
 import { fetchEntitlement } from './services/entitlementApi';
 import { UpgradeModal } from './components/common/UpgradeModal';
@@ -560,12 +560,11 @@ export default function App() {
         activeTab={currentTab}
         setActiveTab={setActiveTab}
         unlockedSpacesCount={totalLearnedItems}
+        availableModules={unlockedModules}
+        onNavigateToSpace={id => id === 'relationships' ? requirePremiumUi(() => setActiveTab(id)) : setActiveTab(id)}
         isOnboarding={isOnboarding || Boolean(guideStep)}
         showLibrary={unlockedModules.has('memory')}
       />
-
-      {!isOnboarding && !guideStep && <ContextualNavigation availableModules={unlockedModules} activeTab={currentTab}
-        onNavigate={id => id === 'relationships' ? requirePremiumUi(() => setActiveTab(id)) : setActiveTab(id)} />}
 
       {/* Main Content Area */}
       <main id="aim-main-content" className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6">
@@ -608,7 +607,7 @@ export default function App() {
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Today’s plan
+                Overview
               </button>
               {navigation.coaches.length > 1 && <button
                 id="home-view-advisor-btn"
@@ -675,6 +674,7 @@ export default function App() {
         )}
 
         {isReady && currentTab === 'check-in' && (
+          <div className="space-y-4">
           <CheckInModule
             context={aimContext}
             projects={aimProjects}
@@ -684,6 +684,9 @@ export default function App() {
             onToast={showToast}
             onNavigateToHome={() => setActiveTab('home')}
           />
+          {!guideStep && <EveningReflectionPanel dailyPlan={dailyPlan} userProfile={userProfile} goals={goals}
+            onSavePlan={handleSaveGeneratedPlan} onUpdateProfile={handleUpdateProfile} onToast={showToast} />}
+          </div>
         )}
 
         {isReady && !guideStep && currentTab === 'history' && (
