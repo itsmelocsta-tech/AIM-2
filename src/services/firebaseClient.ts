@@ -10,6 +10,7 @@ import {
   onAuthStateChanged,
   User as FirebaseUser,
   signInAnonymously,
+  sendPasswordResetEmail,
 } from 'firebase/auth';
 import { initializeFirestore } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
@@ -57,6 +58,19 @@ export async function signUpWithEmail(email: string, pass: string) {
     return { user: result.user, error: null };
   } catch (error: any) {
     return { user: null, error: error.message || 'Failed to create account' };
+  }
+}
+
+/** Existing Firebase email/password recovery; do not disclose account existence. */
+export async function requestPasswordReset(email: string): Promise<{error: string | null}> {
+  try {
+    await sendPasswordResetEmail(auth, email.trim());
+    return { error: null };
+  } catch (error: any) {
+    if (error?.code === 'auth/user-not-found') return { error: null };
+    if (error?.code === 'auth/invalid-email') return { error: 'Enter a valid email address.' };
+    if (error?.code === 'auth/too-many-requests') return { error: 'Too many attempts. Wait a little before trying again.' };
+    return { error: 'AIM could not request a reset email. Check your connection and try again.' };
   }
 }
 

@@ -39,3 +39,14 @@ test('non-JSON server failures retain career resources and allow another scan', 
   await expect(scan).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+test('a different saved city does not inherit DFW career portals or schedule claims',async ({page})=>{
+  await page.route('**/api/aim/jobs/scan', async route=>{
+    expect(route.request().postDataJSON()).toMatchObject({location:'Example City',radiusMiles:25});
+    await route.fulfill({json:{searchSuggestions:serverSuggestions,newListings:[],materialChanges:[],liveProviderConnected:false}});
+  });
+  await page.goto('/qa/scanner-harness/?outside=1');
+  await page.getByRole('button',{name:'Scan Now'}).click();
+  await expect(page.getByRole('link',{name:'Visit Career Portal'})).toHaveCount(0);
+  await expect(page.getByText('Runs Mon-Fri @ 7:30 AM')).toHaveCount(0);
+});

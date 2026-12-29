@@ -68,6 +68,12 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   // New task input
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const finisherTask = nextFinisherTask(dailyPlan);
+  const [startedTaskId, setStartedTaskId] = useState<string | null>(null);
+  const nextStepsHeading = React.useRef<HTMLHeadingElement>(null);
+  const showNextSteps = Boolean(finisherTask && startedTaskId === finisherTask.id);
+  React.useEffect(() => {
+    if (showNextSteps) nextStepsHeading.current?.focus();
+  }, [showNextSteps]);
   const wisdom = getDailyWisdom(dailyPlan, goals);
 
   const saveFinishingSystem = () => {
@@ -80,6 +86,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
 
   // Toggle task completion
   const handleToggleTask = (taskId: string) => {
+    if (startedTaskId === taskId) setStartedTaskId(null);
     const updatedTasks = dailyPlan.priorityTasks.map((t) =>
       t.id === taskId ? { ...t, completed: !t.completed } : t
     );
@@ -243,29 +250,29 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
 
   const completedTasksCount = dailyPlan.priorityTasks.filter((t) => t.completed).length;
   // Present the same saved tasks in actionable order without changing their persisted order.
-  const orderedTasks = [...dailyPlan.priorityTasks.filter(t => !t.completed), ...dailyPlan.priorityTasks.filter(t => t.completed)];
+  const otherTasks = [...dailyPlan.priorityTasks.filter(t => !t.completed && t.id !== finisherTask?.id), ...dailyPlan.priorityTasks.filter(t => t.completed)];
+  const completionControl = (task: PriorityTask) => <button type="button" role="checkbox" aria-checked={task.completed} aria-label={`${task.task}, ${task.completed ? 'done' : 'not done'}`} onClick={() => handleToggleTask(task.id)} className={`shrink-0 min-h-11 rounded-xl border px-3 py-2 inline-flex items-center justify-center gap-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 ${task.completed ? 'border-emerald-600 text-emerald-300' : 'border-slate-600 text-white hover:bg-slate-800'}`}><CheckCircle2 aria-hidden="true" className="w-4 h-4" />{task.completed ? 'Done' : 'Mark done'}</button>;
 
   return (
-    <div id="daily-planner-module" className="space-y-8 animate-fadeIn">
+    <div id="daily-planner-module" className="space-y-4 sm:space-y-6 animate-fadeIn">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-md">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Calendar className="w-5 h-5 text-indigo-400" />
-            <h2 className="text-lg font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-bold text-white tracking-tight">
               Today’s Plan
-            </h2>
+            </h1>
           </div>
           <p className="text-xs text-slate-400">
-            {dailyPlan.date} • Theme: <strong className="text-indigo-300 font-semibold">{plainPlanLabel(dailyPlan.theme)}</strong>
+            <time dateTime={dailyPlan.date}>{new Date(dailyPlan.date + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' })}</time> · <strong className="text-indigo-200 font-medium">{plainPlanLabel(dailyPlan.theme)}</strong>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          {onOpenCheckIn && <button type="button" onClick={onOpenCheckIn} className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Check-In</button>}
           <button
             onClick={() => setActiveMode('morning_align')}
-            className="flex-1 sm:flex-none px-3.5 py-2 rounded-lg bg-amber-950/80 hover:bg-amber-900/80 text-amber-300 border border-amber-800/80 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+            className="flex-1 sm:flex-none min-h-11 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
           >
             <Sun className="w-3.5 h-3.5 text-amber-400" />
             <span>Adjust today’s plan</span>
@@ -274,8 +281,9 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           <button
             onClick={handleSyncToDrive}
             disabled={isSyncingDrive}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
+            className="min-w-11 min-h-11 p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 inline-flex items-center justify-center"
             title="Sync Plan to Google Drive"
+            aria-label="Sync plan to Google Drive"
           >
             <Cloud className="w-4 h-4 text-emerald-400" />
           </button>
@@ -376,7 +384,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
       <nav aria-label="Plan horizon" className="grid grid-cols-3 sm:grid-cols-5 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
         {(['today', 'tomorrow', 'weekly', 'monthly', 'timeline'] as const).map(horizon => (
           <button key={horizon} type="button" aria-pressed={plannerHorizon === horizon} onClick={() => setPlannerHorizon(horizon)}
-            className={`min-w-0 px-2 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${plannerHorizon === horizon ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'}`}>
+            className={`min-w-0 min-h-11 px-2 py-2 rounded-lg text-sm font-semibold transition-all ${plannerHorizon === horizon ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'}`}>
             {horizon === 'today' ? 'Today' : horizon[0].toUpperCase() + horizon.slice(1)}
           </button>
         ))}
@@ -385,83 +393,73 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
       {/* HORIZON VIEW: TODAY — priorities immediately after the horizon selector. */}
       {plannerHorizon === 'today' && (
         <div className="space-y-6 animate-fadeIn" data-testid="todays-plan-content">
-            <section aria-labelledby="today-priority-heading" className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 id="today-priority-heading" className="text-base font-bold text-white flex items-center gap-2">
-                  <Zap className="w-4 h-4 text-emerald-400" />
-                  <span>Here’s what we’re doing today</span>
-                </h3>
-                <span className="text-xs text-emerald-400 font-semibold">
-                  {completedTasksCount} of {dailyPlan.priorityTasks.length} finished
-                </span>
+            <section aria-labelledby="today-priority-heading" className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-md space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="today-priority-heading" className="text-base sm:text-lg font-bold text-white">Here’s what we’re doing today</h2>
+                <span className="text-sm text-emerald-300" aria-live="polite">{completedTasksCount} of {dailyPlan.priorityTasks.length} finished</span>
               </div>
-
-              <div className="space-y-3">
-                {orderedTasks.map((t) => (
-                  <article
-                    key={t.id}
-                    className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row items-start gap-3 ${
-                      t.completed
-                        ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
-                        : `bg-slate-950 border-slate-800 hover:border-indigo-500/50 ${finisherTask?.id === t.id ? 'ring-1 ring-emerald-500/50' : ''}`
-                    }`}
-                  >
-                    <button type="button" role="checkbox" aria-checked={t.completed} aria-label={`${t.task}, ${t.completed ? 'done' : 'not done'}`} onClick={() => handleToggleTask(t.id)} className={`mt-0.5 shrink-0 min-h-11 rounded-lg border px-2.5 py-2 flex items-center gap-1.5 text-xs font-semibold ${t.completed ? 'border-emerald-600 text-emerald-300' : 'border-slate-600 text-white'}`}>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>{t.completed ? 'Done' : 'Mark done'}</span>
-                    </button>
-                    <div className="flex-1 min-w-0 text-sm break-words">
-                      <div className={`font-semibold ${t.completed ? 'line-through text-slate-400' : 'text-white'}`}>
-                        {t.task}
-                        {finisherTask?.id === t.id && <span className="block mt-1 text-xs text-emerald-300">Start here — your next action.</span>}
-                      </div>
-                      <div className="flex items-center gap-2 mt-1.5 text-[10px] text-slate-400 flex-wrap">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
-                          {t.category}
-                        </span>
-                        <span>{t.timeEstimate}</span>
-                        <span className={`font-semibold ${t.impact === 'High' ? 'text-amber-400' : 'text-slate-400'}`}>
-                          {t.impact} Impact
-                        </span>
-                      </div>
-                      {t.description && (
-                        <div className="mt-2.5 text-[11px] text-slate-200 leading-relaxed bg-slate-900/80 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
-                            Action Steps (What to do):
-                          </span>
-                          <div className="whitespace-pre-line text-slate-300">
-                            {t.description}
-                          </div>
-                        </div>
-                      )}
+              {finisherTask ? <article data-testid="next-action-card" className="min-w-0 rounded-2xl bg-slate-950/80 border border-indigo-500/50 p-4 sm:p-6 space-y-3 shadow-sm">
+                <div className="space-y-1">
+                  <h3 className="text-sm font-semibold text-indigo-200">Your next move</h3>
+                  <p className="text-xl sm:text-2xl font-bold leading-tight break-words text-white">{finisherTask.task}</p>
+                  <p className="text-sm text-slate-300">{[finisherTask.timeEstimate, finisherTask.category].filter(Boolean).join(' · ')}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" aria-expanded={showNextSteps} aria-controls="aim-next-action-steps"
+                    onClick={() => setStartedTaskId(showNextSteps ? null : finisherTask.id)}
+                    className="flex-1 sm:flex-none min-h-12 min-w-0 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300">
+                    {showNextSteps ? 'Hide steps' : 'Start task'}
+                  </button>
+                  {completionControl(finisherTask)}
+                </div>
+                <div id="aim-next-action-steps" hidden={!showNextSteps} className="rounded-xl bg-slate-900/80 border border-slate-700 p-4 space-y-2">
+                  <h4 ref={nextStepsHeading} tabIndex={-1} className="text-sm font-semibold text-emerald-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300">How to get started</h4>
+                  <p className="text-sm text-slate-200 whitespace-pre-line break-words leading-relaxed">{finisherTask.description || ensureDetailedTaskGuidance(finisherTask.task)}</p>
+                </div>
+              </article> : <div className="rounded-2xl border border-slate-700 bg-slate-950/60 p-4 space-y-1">
+                <h3 className="text-base font-semibold text-white">{dailyPlan.priorityTasks.length ? 'You finished today’s priorities.' : 'Ready for your first step?'}</h3>
+                <p className="text-sm text-slate-300">{dailyPlan.priorityTasks.length ? 'Take the win. You can check in or add another task if you need to.' : 'Adjust today’s plan or add one meaningful task below.'}</p>
+              </div>}
+              {/* A shortcut opens the dedicated conversational Check-In; no second form on this screen. */}
+              {onOpenCheckIn && <button type="button" onClick={onOpenCheckIn} aria-label="Check-In" data-testid="planner-check-in-shortcut" className="w-full min-h-11 inline-flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-sm font-semibold text-slate-200 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300">
+                <span>Check-In</span><span className="flex items-center gap-2 text-slate-300 font-normal">Tell AIM what changed <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" /></span>
+              </button>}
+              {otherTasks.length > 0 && <div data-testid="other-priorities" className="space-y-3">
+                <h3 className="text-sm font-semibold text-slate-300">Other priorities</h3>
+                {otherTasks.map(t => <article key={t.id} className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 justify-between">
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-base font-semibold break-words ${t.completed ? 'line-through text-slate-400' : 'text-white'}`}>{t.task}</p>
+                      <p className="text-sm text-slate-300">{[t.timeEstimate,t.category].filter(Boolean).join(' · ')}</p>
                     </div>
-                  </article>
-                ))}
-                {dailyPlan.priorityTasks.length === 0 && <p className="text-sm text-slate-300">No priorities yet. Adjust today’s plan or add your first task below.</p>}
-              </div>
-
+                    {completionControl(t)}
+                  </div>
+                  {t.description && <details className="text-sm text-slate-200"><summary className="cursor-pointer min-h-11 flex items-center text-indigo-200 font-medium">Action steps</summary><p className="whitespace-pre-line break-words leading-relaxed pl-1 pb-2">{t.description}</p></details>}
+                </article>)}
+              </div>}
               {/* Quick Task Add */}
               <form onSubmit={handleAddTask} className="flex gap-2 pt-2 border-t border-slate-800">
                 <VoiceInput
                   type="text"
                   value={newTaskTitle || ''}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="+ Add another priority task..."
+                  aria-label="Add a priority task"
+                  placeholder="Add a priority task…"
                   className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold"
+                  className="min-h-11 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold"
                 >
                   Add
                 </button>
               </form>
             </section>
             <section aria-labelledby="daily-wisdom-heading" className="bg-gradient-to-br from-indigo-950/60 to-slate-900 border border-indigo-900/40 rounded-2xl p-5 shadow-sm space-y-2">
-              <h3 id="daily-wisdom-heading" className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">A reminder for today</h3>
+              <h3 id="daily-wisdom-heading" className="text-base font-semibold text-indigo-200">A reminder for today</h3>
               <p className="text-sm text-indigo-200 leading-relaxed">{wisdom.reflection}</p>
               <p className="text-xs text-slate-300"><strong>{wisdom.author}</strong> · <a href={wisdom.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{wisdom.work}</a> · Paraphrased teaching</p>
-              <p className="text-xs text-indigo-200 leading-relaxed"><strong>Put it into practice:</strong> {wisdom.application}</p>
+              <p className="text-sm text-indigo-200 leading-relaxed"><strong>Put it into practice:</strong> {wisdom.application}</p>
             </section>
             <section aria-label="Notice distractions, finish a step, make it easier" className="bg-slate-900 border border-indigo-800/60 rounded-2xl p-5 space-y-3 shadow-md">
               <h3 className="text-sm font-bold text-white">Notice, finish, make it easier</h3>

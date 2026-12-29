@@ -86,7 +86,7 @@ describe('Drifter → Finisher → Architect', () => {
     />);
     expect(planner).toContain('Notice, finish, make it easier');
     expect(planner).toContain('Notifications before writing');
-    expect(planner).toContain('Start here — your next action.');
+    expect(planner).toContain('Your next move');
     expect(planner).toContain('Write at 9am with notifications off');
     expect(home).toContain('Your finishing setup: Write at 9am with notifications off');
   });

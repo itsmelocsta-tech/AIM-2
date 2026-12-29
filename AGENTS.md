@@ -1,6 +1,6 @@
 # AIM development workflow
 
-For every AIM task, follow docs/development-workflow.md. The user has selected Figma for design review and Playwright through GitHub Actions for repeating browser QA.
+For every AIM task, follow docs/development-workflow.md and the owner's locked layout in docs/approved-aim-layout.md. Do not change the approved hierarchy or restore retired controls without the owner's explicit decision. The user has selected Figma for design review and Playwright through GitHub Actions for repeating browser QA.
 
 1. Classify the change. Interface changes require Figma review before implementation and comparison after deployment. Backend-only changes record a specific reason for skipping design.
 2. Implement in GitHub and run the existing Quality Gate.
