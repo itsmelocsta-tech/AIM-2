@@ -47,7 +47,7 @@ export function ContextualNavigation({ availableModules, activeTab, onNavigate, 
   return <div ref={container} className="shrink-0">
     <button ref={trigger} id="explore-spaces-header-btn" type="button" aria-label="Life Spaces" aria-expanded={open}
       aria-controls="aim-life-spaces-menu" onClick={() => setOpen(value => !value)}
-      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-xl font-medium bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors">
+      className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs rounded-xl font-medium bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors">
       <Compass className="w-3.5 h-3.5 text-indigo-400 shrink-0" aria-hidden="true" />
       <span className="hidden sm:inline">Life Spaces</span>
       {unlockedSpacesCount > 0 && <span className="px-1.5 py-0.2 rounded-full bg-indigo-900 text-indigo-200 text-[10px]">{unlockedSpacesCount}</span>}

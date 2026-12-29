@@ -329,9 +329,14 @@ test('real Basic email account completes onboarding, persistence, opportunities 
 
     await test.step('Sign out and back in, then verify the saved account state', async () => {
       const account = page.locator('#aim-account-btn');
-      const bounds = await account.boundingBox();
-      expect(bounds?.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+      for (const width of [320, 375, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const bounds = await account.boundingBox();
+        expect(bounds?.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
       await account.click();
       await page.getByRole('button', { name: 'Sign Out of Account', exact: true }).click();
       await page.getByRole('button', { name: 'Get started', exact: true }).click();
