@@ -285,3 +285,32 @@ it('starts Safari/iOS in single-phrase mode and delivers the recognized draft', 
     expect(result).toHaveBeenLastCalledWith('Safari speech');
   } finally { engine.stopListening(); }
 });
+
+it('reports quota accurately, replays cached natural audio, and honors Retry-After without robotic substitution', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2020-03-01T00:00:00Z'));
+  const engine = new VoiceEngine(), notify = vi.fn(), onError=vi.fn();
+  engine.setErrorNotificationListener(notify);
+  try {
+    const ok = () => new Response(JSON.stringify({provider:'gemini-tts',audioBase64:'AAAA',mimeType:'audio/wav'}));
+    request.mockResolvedValueOnce(ok());
+    await engine.speak('Already cached natural voice.');
+    expect(audioPlay).toHaveBeenCalledOnce();
+    request.mockResolvedValueOnce(new Response(JSON.stringify({code:'natural_voice_rate_limited'}),{status:429,headers:{'Retry-After':'30'}}));
+    await engine.speak('New words.',{onError});
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenLastCalledWith(expect.stringContaining('usage limit'),true);
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({name:'NaturalVoiceQuotaError'}));
+    await engine.speak('No new request before retry.');
+    expect(request).toHaveBeenCalledTimes(2);
+    await engine.speak('Already cached natural voice.');
+    expect(audioPlay).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    request.mockResolvedValueOnce(ok());
+    await engine.speak('Voice recovered.');
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(audioPlay).toHaveBeenCalledTimes(3);
+    expect(deviceSpeak).not.toHaveBeenCalled();
+  } finally { engine.stopSpeaking(); resetVoiceSession(); vi.useRealTimers(); }
+});

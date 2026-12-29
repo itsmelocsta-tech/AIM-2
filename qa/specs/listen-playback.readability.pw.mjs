@@ -88,3 +88,32 @@ test('Listen does not burn a second request at a quota limit; text and replay st
   await expect.poll(() => page.evaluate(() => window.qaPlays)).toBe(2);
   expect(requests).toBe(2);
 });
+
+test('Listen respects provider Retry-After without losing the written reply or using a device voice', async ({page}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('aim_voice_preferences',JSON.stringify({isMuted:false}));
+    window.deviceCalls=0;
+    window.speechSynthesis.speak=()=>{window.deviceCalls++};
+  });
+  let requests=0;
+  await page.route('**/api/aim/voice/speak',async route=>{
+    requests++;
+    if(requests===1) return route.fulfill({status:429,headers:{'Retry-After':'30'},json:{code:'natural_voice_rate_limited',retryAfterSeconds:30}});
+    return route.fulfill({json:{provider:'gemini-tts',audioBase64:fixtureWav(),mimeType:'audio/wav'}});
+  });
+  await page.goto('/qa/readability-harness/?advisor');
+  await page.clock.install();
+  const listen=page.getByRole('button',{name:'Listen',exact:true});
+  await listen.click();
+  await expect(listen).toBeVisible();
+  expect(requests).toBe(1);
+  await listen.click();
+  await expect(listen).toBeVisible();
+  expect(requests).toBe(1);
+  await expect(page.getByText('Choose one next step.',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>window.deviceCalls)).toBe(0);
+  await page.clock.fastForward(30_000);
+  await listen.click();
+  await expect.poll(()=>requests).toBe(2);
+  expect(await page.evaluate(()=>window.deviceCalls)).toBe(0);
+});

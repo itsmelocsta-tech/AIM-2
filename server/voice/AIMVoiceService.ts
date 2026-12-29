@@ -35,8 +35,22 @@ const VOICE_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta
 const TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'] as const;
 type TtsModel = typeof TTS_MODELS[number];
 
+// Bound requests to the two existing Gemini speech models. Respect each model's
+// Retry-After without cycling keys, projects, or repeatedly calling a quota-limited model.
+const DEFAULT_QUOTA_RETRY_SECONDS = 60;
+const MAX_QUOTA_RETRY_SECONDS = 86_400;
+function providerRetrySeconds(header: string | null): number {
+  if (!header) return DEFAULT_QUOTA_RETRY_SECONDS;
+  const seconds = /^\d+(?:\.\d+)?$/.test(header.trim())
+    ? Number(header)
+    : (Date.parse(header) - Date.now()) / 1000;
+  return Number.isFinite(seconds)
+    ? Math.max(1, Math.min(MAX_QUOTA_RETRY_SECONDS, Math.ceil(seconds)))
+    : DEFAULT_QUOTA_RETRY_SECONDS;
+}
+
 class SpeechProviderError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly retryAfterSeconds?: number) {
     super('Natural speech request was rejected');
   }
 }
@@ -67,8 +81,9 @@ async function requestSpeech(apiKey: string, model: TtsModel, text: string, styl
   });
   if (!response.ok) {
     // Do not consume/log the provider error body; it can contain user text.
+    const retryAfter = response.status === 429 ? providerRetrySeconds(response.headers.get('Retry-After')) : undefined;
     await response.body?.cancel().catch(() => undefined);
-    throw new SpeechProviderError(response.status);
+    throw new SpeechProviderError(response.status, retryAfter);
   }
   const payload = (await response.json()) as SpeechInteraction | null;
   const steps = Array.isArray(payload?.steps) ? payload.steps : [];
@@ -82,6 +97,8 @@ async function requestSpeech(apiKey: string, model: TtsModel, text: string, styl
 
 export class AIMVoiceService {
   private static instance: AIMVoiceService;
+  // Warm-process hint, not a persistent quota counter. There are only two entries.
+  private readonly modelCooldowns = new Map<TtsModel, number>();
 
   private constructor() {}
 
@@ -350,7 +367,17 @@ export class AIMVoiceService {
     const deliveryStyle = `${stylePrompt} Use ${pace} pacing and ${tone} vocal register.`;
 
     let lastError: unknown;
+    let quotaLimitedModels = 0;
+    let nextAvailableAt = Infinity;
     for (const model of TTS_MODELS) {
+      const now = Date.now();
+      const resumeAt = this.modelCooldowns.get(model) || 0;
+      if (resumeAt > now) {
+        quotaLimitedModels++;
+        nextAvailableAt = Math.min(nextAvailableAt, resumeAt);
+        continue;
+      }
+      this.modelCooldowns.delete(model);
       try {
         const audio = await requestSpeech(apiKey, model, spokenText, deliveryStyle, voiceName);
         const raw = audio?.data ? Buffer.from(audio.data, 'base64') : Buffer.alloc(0);
@@ -381,10 +408,25 @@ export class AIMVoiceService {
         return result;
       } catch (error) {
         lastError = error;
-        if (error instanceof SpeechProviderError &&
-            error.status >= 400 && error.status < 500 && error.status !== 404 && error.status !== 408) break;
-        // Only try another neural model, never a device voice.
+        if (error instanceof SpeechProviderError) {
+          if (error.status === 429) {
+            // Gemini has model-specific quotas. Try the other configured model once,
+            // using the same API key, transcript, and selected prebuilt voice.
+            const availableAt = Date.now() + (error.retryAfterSeconds || DEFAULT_QUOTA_RETRY_SECONDS) * 1000;
+            // Concurrent requests must not shorten an already established cooldown.
+            const cooldown = Math.max(this.modelCooldowns.get(model) || 0, availableAt);
+            this.modelCooldowns.set(model, cooldown);
+            quotaLimitedModels++;
+            nextAvailableAt = Math.min(nextAvailableAt, cooldown);
+            continue;
+          }
+          if (error.status >= 400 && error.status < 500 && error.status !== 404 && error.status !== 408) break;
+        }
+        // Only try another already-configured neural model, never a device voice.
       }
+    }
+    if (quotaLimitedModels === TTS_MODELS.length) {
+      throw new SpeechProviderError(429, Math.max(1, Math.min(MAX_QUOTA_RETRY_SECONDS, Math.ceil((nextAvailableAt - Date.now()) / 1000))));
     }
     throw lastError || new Error('Natural voice is temporarily unavailable');
   }

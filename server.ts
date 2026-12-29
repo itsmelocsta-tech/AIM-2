@@ -1219,7 +1219,12 @@ app.post('/api/aim/voice/speak', async (req: Request, res: Response) => {
         : 'provider_unknown';
     console.warn('[VoiceAPI] Natural speech unavailable', { category });
     if (status === 429) {
-      return res.status(429).json({ error: 'Natural voice has reached its usage limit. You can keep reading your replies and try Listen again later.', code: 'natural_voice_rate_limited' });
+      const retryAfterSeconds = Math.max(1, Math.min(86_400, Math.ceil(Number(err?.retryAfterSeconds) || 60)));
+      return res.set('Cache-Control', 'no-store').set('Retry-After', String(retryAfterSeconds)).status(429).json({
+        error: 'Natural voice has reached its usage limit. You can keep reading your replies and try Listen again later.',
+        code: 'natural_voice_rate_limited',
+        retryAfterSeconds,
+      });
     }
     res.status(503).json({ error: 'Natural voice is temporarily unavailable. Your written response is still available. Please try again.', code: 'natural_voice_unavailable' });
   }
