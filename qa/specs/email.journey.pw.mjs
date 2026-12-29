@@ -165,6 +165,22 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       note('Firebase plan reload and first-run guide persistence');
     });
 
+    await test.step('Generate and persist a daily plan from the actual planner', async () => {
+      await page.getByRole('button', { name: 'Morning check-in', exact: true }).click();
+      await page.getByPlaceholder('e.g. Focus on closing the $3,500 proposal with Alex, ship project deliverables, keep energy high, and hit the gym at 4:30pm.').fill('Spend today identifying two potential illustration clients and drafting a simple outreach message.');
+      const generated = page.waitForResponse(r => r.url().endsWith('/api/aim/plan'), { timeout: 120000 });
+      await page.getByRole('button', { name: 'Make my daily plan', exact: true }).click();
+      const response = await generated;
+      expect(response.status()).toBe(200);
+      const result = await response.json();
+      expect(result.topThreePriorityTasks.length).toBeGreaterThan(0);
+      await expect(page.getByText('Today’s plan is ready. Start with one task you can finish.', { exact: true })).toBeVisible({ timeout: 45000 });
+      const updated = await readDocument('daily_plans/' + savedPlan.date);
+      expect(updated.priorityTasks.some(task => !task.completed && !!task.description)).toBe(true);
+      savedPlan = updated;
+      note('Real daily plan generation from planner and Firebase persistence');
+    });
+
     await test.step('Conversational Check-In interprets a real goal-related update', async () => {
       await navigate('check-in');
       await expect(page.getByRole('heading', { name: "So what's up? Anything interesting today?" })).toBeVisible();

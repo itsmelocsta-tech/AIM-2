@@ -310,8 +310,10 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
               </label>
               <input
                 type="range"
-                min="2"
+                min="0"
                 max="14"
+                step="0.25"
+                aria-label="Available productive hours"
                 value={availableHours ?? 8}
                 onChange={(e) => setAvailableHours(Number(e.target.value))}
                 className="w-full accent-indigo-500"
