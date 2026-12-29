@@ -11,9 +11,14 @@ test.beforeEach(async ({ page }) => {
       start() { this.starts++; this.onstart?.(); }
       stop() {}
     };
-    window.emitResultList = (entries, resultIndex = 0) => {
+    window.emitResultList = (entries, resultIndex = 0, recognizerIndex) => {
       const results = entries.map(([text, final]) => Object.assign([{ transcript: text }], { isFinal: final }));
-      window.recognizers[0].onresult?.({ results, resultIndex });
+      // A new attempt owns a fresh recognizer; only the most recently started
+      // instance represents the active microphone. Tests can target old ones.
+      const recognizer = recognizerIndex === undefined
+        ? [...window.recognizers].reverse().find(r => r.starts > 0)
+        : window.recognizers[recognizerIndex];
+      recognizer?.onresult?.({ results, resultIndex });
     };
     localStorage.setItem('aim_voice_preferences', JSON.stringify({ isMuted: true }));
   });
@@ -34,8 +39,8 @@ for (const final of [false, true]) {
     await page.evaluate(() => window.emitResultList([["I'm testing the mic to see if it repeats", true]]));
     await expect(answer).toHaveValue("My situation: I'm testing the mic to see if it repeats");
     // Preserve the phrase across silence and reject a replay from the prior session.
-    await page.evaluate(() => window.recognizers[0].onend());
-    await expect.poll(() => page.evaluate(() => window.recognizers[0].starts)).toBe(2);
+    await page.evaluate(() => [...window.recognizers].reverse().find(r => r.starts > 0).onend());
+    await expect.poll(() => page.evaluate(() => [...window.recognizers].reverse().find(r => r.starts > 0).starts)).toBe(2);
     await page.evaluate(() => window.emitResultList([["I'm testing the mic to see if it repeats", true], ['without an echo', false]]));
     await expect(answer).toHaveValue("My situation: I'm testing the mic to see if it repeats without an echo");
     await page.getByRole('button', { name: 'Stop dictation', exact: true }).click();
@@ -73,6 +78,8 @@ test('answer controls sit inside the answer corner and Back preserves all drafts
   expect(controls.y + controls.height).toBeLessThan(box.y + box.height);
   expect(controls.x + controls.width).toBeLessThanOrEqual(box.x + box.width);
   await page.getByRole('button', { name: 'Dictate with Voice', exact: true }).click();
+  await page.evaluate(() => window.emitResultList([['stale initial recognizer', true]],0,0));
+  await expect(change).toHaveValue('My requested change');
   await page.evaluate(() => window.emitResultList([['with voice', false]]));
   await expect(change).toHaveValue('My requested change with voice');
   await page.locator('#aim-back-to-current-state').click();

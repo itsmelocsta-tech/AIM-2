@@ -210,3 +210,47 @@ test('a Chromium embed that blocks the microphone points to standalone AIM', asy
   const starts = await frame.locator('body').evaluate(() => window.recognizers.reduce((sum, r) => sum + r.starts, 0));
   expect(starts).toBe(0);
 });
+
+test('silent active microphone recovers to single-phrase dictation and fills the same field', async ({page}, testInfo) => {
+  await page.clock.install();
+  await note(page).fill('Existing draft:');
+  await mic(page).click();
+  const first = await page.evaluate(() => window.recognizers.length - 1);
+  await expect(page.getByRole('button',{name:/Stop dictation for Capture/})).toHaveAttribute('aria-pressed','true');
+  await page.clock.runFor(10_250);
+  await expect.poll(() => page.evaluate(() => window.recognizers.at(-1).continuous)).toBe(false);
+  await page.evaluate(i => window.emitSpeech('stale old speech', true, i), first);
+  await expect(note(page)).toHaveValue('Existing draft:');
+  await page.evaluate(() => window.emitSpeech('review the project today', true));
+  await expect(note(page)).toHaveValue('Existing draft: review the project today');
+  await page.getByRole('button',{name:/Stop dictation for Capture/}).click();
+  await expect(page.getByLabel('Saved captures')).toHaveText('[]');
+  await page.screenshot({path:testInfo.outputPath('silent-mic-recovered.png')});
+});
+test('when no recognizer returns words AIM releases the mic, preserves text, and allows retry', async ({page}, testInfo) => {
+  await page.clock.install();
+  await note(page).fill('Keep my draft');
+  await mic(page).click();
+  await page.clock.runFor(20_500);
+  await expect(page.getByRole('alert')).toContainText('No speech was transcribed');
+  await expect(mic(page)).toHaveAttribute('aria-pressed','false');
+  await expect(note(page)).toHaveValue('Keep my draft');
+  await page.screenshot({path:testInfo.outputPath('silent-mic-recovery-message.png')});
+  await mic(page).click();
+  await page.evaluate(() => window.emitSpeech('and keep moving', true));
+  await expect(note(page)).toHaveValue('Keep my draft and keep moving');
+});
+test('an installed on-device recognizer supplies words after two silent online modes', async ({page}) => {
+  await localCapableBrowser(page,'available');
+  await page.clock.install();
+  await mic(page).click();
+  await page.clock.runFor(20_500);
+  await expect.poll(() => page.evaluate(() => window.localMicInstances.at(-1)?.processLocally)).toBe(true);
+  await page.evaluate(() => {
+    const result = [{transcript:'on-device words'}]; result.isFinal = true;
+    window.localMicInstances.at(-1).onresult({results:[result]});
+  });
+  await expect(note(page)).toHaveValue('on-device words');
+  expect(await page.evaluate(() => window.localMicInstalls)).toBe(0);
+  await page.getByRole('button',{name:/Stop dictation for Capture/}).click();
+});
