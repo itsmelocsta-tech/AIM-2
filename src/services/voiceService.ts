@@ -56,6 +56,11 @@ const GREETING_SESSION_KEY = 'aim_greeting_session_state';
 // In-memory client-side audio cache for instantaneous replay/preview
 const clientAudioCache = new Map<string, { audioUrl: string; spokenText: string; timestamp: number; expiry: ReturnType<typeof setTimeout> }>();
 const MAX_CLIENT_CACHE = 50;
+let voiceQuotaRetryAt = 0;
+const voiceQuotaMessage = 'Natural voice has reached its usage limit. You can keep reading your replies and try Listen again later.';
+class NaturalVoiceQuotaError extends Error {
+  constructor() { super(voiceQuotaMessage); this.name = 'NaturalVoiceQuotaError'; }
+}
 
 let microphoneOwner: VoiceEngine | null = null;
 // Only prefer local recognition after the browser's online recognizer fails.
@@ -611,7 +616,7 @@ export class VoiceEngine {
 
   /**
    * Primary Production Text-to-Speech Execution:
-   * Uses real Google Gemini TTS (gemini-3.1-flash-tts-preview) via server-side endpoint /api/aim/voice/speak.
+   * Uses the configured Gemini neural TTS models via server-side endpoint /api/aim/voice/speak.
    * Stops previous audio, never repeats user transcript, handles errors explicitly without silent robotic fallback.
    */
   public async speak(
@@ -672,6 +677,8 @@ export class VoiceEngine {
     const signal = this.activeAbortController.signal;
 
     try {
+      // Cached speech above remains playable even while new generation is throttled.
+      if (Date.now() < voiceQuotaRetryAt) throw new NaturalVoiceQuotaError();
       this.setVoiceState('speaking');
       this.setSpeakerState('speaking');
       if (normalizedOptions?.onStart) normalizedOptions.onStart();
@@ -703,6 +710,16 @@ export class VoiceEngine {
       if (!response) throw new Error('No voice response');
 
       if (signal.aborted) return;
+      if (response.status === 429) {
+        // Honor the server's bounded model-level cooldown. Do not generate again
+        // just because another component or user tap requests fresh speech.
+        const retryHeader = response.headers.get('Retry-After');
+        const seconds = retryHeader !== null ? Number(retryHeader) : NaN;
+        if (Number.isFinite(seconds) && seconds > 0) {
+          voiceQuotaRetryAt = Math.max(voiceQuotaRetryAt, Date.now() + Math.min(86_400, Math.ceil(seconds)) * 1000);
+        }
+        throw new NaturalVoiceQuotaError();
+      }
       if (!response.ok) {
         throw new Error('Natural voice is temporarily unavailable. Your written response is still available. Please try again.');
       }
@@ -754,7 +771,7 @@ export class VoiceEngine {
       // Never replace the selected warm neural voice with a robotic device voice.
       this.setSpeakerState('error');
       this.setVoiceState('idle');
-      this.onErrorNotification?.('My natural voice is temporarily unavailable. You can still read my reply and retry the speaker.', true);
+      this.onErrorNotification?.(err instanceof NaturalVoiceQuotaError ? voiceQuotaMessage : 'My natural voice is temporarily unavailable. You can still read my reply and retry the speaker.', true);
       normalizedOptions?.onError?.(err);
       normalizedOptions?.onEnd?.();
     }

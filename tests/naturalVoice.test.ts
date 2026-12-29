@@ -22,7 +22,7 @@ function mockFetch() {
   return transport;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('natural speech generation', () => {
   it('keeps every voice preview and server identity consistent', () => {
@@ -80,12 +80,47 @@ describe('natural speech generation', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it.each([400, 401, 403, 429])('does not retry invalid input, credential, or quota HTTP %i across models', async status => {
+  it.each([400, 401, 403])('does not retry invalid input or credential HTTP %i across models', async status => {
     const fetcher = mockFetch().mockResolvedValue(new Response('fake private provider text', { status }));
     await expect(service.synthesizeSpeech(apiKey, { text: 'Rejected request test.' })).rejects.toMatchObject({
       status, message: 'Natural speech request was rejected',
     });
     expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it('recovers a model-specific 429 with the existing neural fallback and keeps the selected voice', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2020-01-01T00:00:00Z'));
+    const fetcher = mockFetch();
+    fetcher.mockResolvedValueOnce(new Response('private error body', {status:429, headers:{'Retry-After':'120'}}));
+    const result = await service.synthesizeSpeech(apiKey, {text:'Recover from the speech quota.',voiceProfileId:'feminine_general_american'});
+    expect(result).toMatchObject({provider:'gemini-tts',modelUsed:fallback,voiceNameUsed:'Achernar'});
+    const firstTwo = fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(firstTwo.map(request => request.model)).toEqual([primary,fallback]);
+    expect(firstTwo[0].input).toEqual(firstTwo[1].input);
+    expect(firstTwo[0].generation_config).toEqual(firstTwo[1].generation_config);
+    await service.synthesizeSpeech(apiKey,{text:'New speech while primary cools down.'});
+    expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body)).model).toBe(fallback);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(120_000);
+    await service.synthesizeSpeech(apiKey,{text:'Primary ready again.'});
+    expect(JSON.parse(String(fetcher.mock.calls.at(-1)?.[1]?.body)).model).toBe(primary);
+  });
+
+  it('honors the earliest Retry-After when both models return 429 and does not call either before its cooldown', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2020-02-01T00:00:00Z'));
+    const fetcher=mockFetch();
+    fetcher.mockResolvedValueOnce(new Response(null,{status:429,headers:{'Retry-After':'120'}}))
+      .mockResolvedValueOnce(new Response(null,{status:429,headers:{'Retry-After':'10'}}));
+    await expect(service.synthesizeSpeech(apiKey,{text:'Both limited.'})).rejects.toMatchObject({status:429,retryAfterSeconds:10});
+    await expect(service.synthesizeSpeech(apiKey,{text:'No new upstream request.'})).rejects.toMatchObject({status:429,retryAfterSeconds:10});
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(10_000);
+    const result = await service.synthesizeSpeech(apiKey,{text:'Eligible alternative recovered.'});
+    expect(result.modelUsed).toBe(fallback);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(110_000);
   });
 
   it('does not reuse audio for different endings or fine-tuning, and preserves cached identity', async () => {
