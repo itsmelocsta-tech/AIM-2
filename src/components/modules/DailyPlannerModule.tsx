@@ -35,6 +35,7 @@ interface DailyPlannerProps {
   goals: Goal[];
   projects?: AIMProject[];
   onSaveGeneratedPlan?: (plan: DailyPlan) => Promise<boolean>;
+  onOpenCheckIn?: () => void;
   onUpdatePlan: (plan: DailyPlan) => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onToast: (msg: string) => void;
@@ -48,6 +49,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   goals,
   projects = [],
   onSaveGeneratedPlan,
+  onOpenCheckIn,
   onUpdatePlan,
   onUpdateProfile,
   onToast,
@@ -240,6 +242,8 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   };
 
   const completedTasksCount = dailyPlan.priorityTasks.filter((t) => t.completed).length;
+  // Present the same saved tasks in actionable order without changing their persisted order.
+  const orderedTasks = [...dailyPlan.priorityTasks.filter(t => !t.completed), ...dailyPlan.priorityTasks.filter(t => t.completed)];
 
   return (
     <div id="daily-planner-module" className="space-y-8 animate-fadeIn">
@@ -257,13 +261,14 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {onOpenCheckIn && <button type="button" onClick={onOpenCheckIn} className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">Check-In</button>}
           <button
             onClick={() => setActiveMode('morning_align')}
             className="flex-1 sm:flex-none px-3.5 py-2 rounded-lg bg-amber-950/80 hover:bg-amber-900/80 text-amber-300 border border-amber-800/80 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
           >
             <Sun className="w-3.5 h-3.5 text-amber-400" />
-            <span>Morning check-in</span>
+            <span>Adjust today’s plan</span>
           </button>
 
           <button
@@ -283,7 +288,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <Sun className="w-5 h-5 text-amber-400" />
-              <h3 className="text-base font-bold text-white">Morning check-in: "How do you want today to go?"</h3>
+              <h3 className="text-base font-bold text-white">Adjust today’s plan: "How do you want today to go?"</h3>
             </div>
             <button onClick={() => setActiveMode('plan')} className="text-xs text-slate-400 hover:text-slate-200">
               Close
@@ -392,34 +397,23 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
               </div>
 
               <div className="space-y-3">
-                {dailyPlan.priorityTasks.map((t) => (
-                  <div
+                {orderedTasks.map((t) => (
+                  <article
                     key={t.id}
-                    onClick={() => handleToggleTask(t.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        handleToggleTask(t.id);
-                      }
-                    }}
-                    role="checkbox"
-                    tabIndex={0}
-                    aria-checked={t.completed}
-                    aria-label={`${t.task}, ${t.completed ? 'done' : 'not done'}`}
-                    className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
+                    className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row items-start gap-3 ${
                       t.completed
                         ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
                         : `bg-slate-950 border-slate-800 hover:border-indigo-500/50 ${finisherTask?.id === t.id ? 'ring-1 ring-emerald-500/50' : ''}`
                     }`}
                   >
-                    <div className={`mt-0.5 shrink-0 rounded-lg border px-2.5 py-2 flex items-center gap-1.5 text-xs font-semibold ${t.completed ? 'border-emerald-600 text-emerald-300' : 'border-slate-600 text-white'}`}>
+                    <button type="button" role="checkbox" aria-checked={t.completed} aria-label={`${t.task}, ${t.completed ? 'done' : 'not done'}`} onClick={() => handleToggleTask(t.id)} className={`mt-0.5 shrink-0 min-h-11 rounded-lg border px-2.5 py-2 flex items-center gap-1.5 text-xs font-semibold ${t.completed ? 'border-emerald-600 text-emerald-300' : 'border-slate-600 text-white'}`}>
                       <CheckCircle2 className="w-4 h-4" />
                       <span>{t.completed ? 'Done' : 'Mark done'}</span>
-                    </div>
-                    <div className="flex-1 text-xs">
+                    </button>
+                    <div className="flex-1 min-w-0 text-sm break-words">
                       <div className={`font-semibold ${t.completed ? 'line-through text-slate-400' : 'text-white'}`}>
                         {t.task}
-                        {finisherTask?.id === t.id && <span className="block mt-1 text-xs text-emerald-300">Start here. One step at a time.</span>}
+                        {finisherTask?.id === t.id && <span className="block mt-1 text-xs text-emerald-300">Start here — your next action.</span>}
                       </div>
                       <div className="flex items-center gap-2 mt-1.5 text-[10px] text-slate-400 flex-wrap">
                         <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
@@ -441,8 +435,9 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                         </div>
                       )}
                     </div>
-                  </div>
+                  </article>
                 ))}
+                {dailyPlan.priorityTasks.length === 0 && <p className="text-sm text-slate-300">No priorities yet. Adjust today’s plan or add your first task below.</p>}
               </div>
 
               {/* Quick Task Add */}
@@ -472,7 +467,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
               <h3 className="text-sm font-bold text-white">Notice, finish, make it easier</h3>
               <p className="text-xs text-slate-300 leading-relaxed break-words">
                 <strong className="text-amber-300">What pulls you away:</strong>{' '}
-                {userProfile.finishingSystem?.driftTrigger || 'Use your morning check-in to name what pulls you away. You can always start again.'}
+                {userProfile.finishingSystem?.driftTrigger || 'Use Adjust today’s plan to name what pulls you away. You can always start again.'}
               </p>
               <p className="text-xs text-slate-300 leading-relaxed break-words">
                 <strong className="text-emerald-300">Finish one thing:</strong>{' '}

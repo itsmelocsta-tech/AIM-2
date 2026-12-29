@@ -22,7 +22,6 @@ test('real Basic email account completes onboarding, persistence, opportunities 
   const verified = [];
   const note = name => { verified.push(name); testInfo.annotations.push({ type: 'verified', description: `${name}: PASS` }); };
   async function navigate(id) {
-    if (id === 'home') { await page.locator('#aim-brand-logo').click(); return; }
     const tab = page.locator(`#nav-tab-${id}`);
     if (!(await tab.isVisible())) await page.locator('#explore-spaces-header-btn').click();
     await tab.click();
@@ -157,8 +156,8 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await page.locator('#aim-first-run-next-planner').click();
       await page.locator('#aim-first-run-next-check-in').click();
       await expect(page.locator('#explore-spaces-header-btn')).toBeVisible();
-      await navigate('planner');
       await expect(page.locator('#daily-planner-module')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Check-In', exact: true })).toBeVisible();
       const plans = await getDocs(collection(db, 'users', uid, 'daily_plans'));
       savedPlan = plans.docs[0]?.data();
       expect(savedPlan?.priorityTasks?.length).toBeGreaterThan(0);
@@ -166,7 +165,7 @@ test('real Basic email account completes onboarding, persistence, opportunities 
     });
 
     await test.step('Generate and persist a daily plan from the actual planner', async () => {
-      await page.getByRole('button', { name: 'Morning check-in', exact: true }).click();
+      await page.getByRole('button', { name: 'Adjust today’s plan', exact: true }).click();
       await page.getByPlaceholder('e.g. Focus on closing the $3,500 proposal with Alex, ship project deliverables, keep energy high, and hit the gym at 4:30pm.').fill('Spend today identifying two potential illustration clients and drafting a simple outreach message.');
       const generated = page.waitForResponse(r => r.url().endsWith('/api/aim/plan'), { timeout: 120000 });
       await page.getByRole('button', { name: 'Make my daily plan', exact: true }).click();
@@ -344,7 +343,6 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await enterCredentials();
       await form.locator('button[type="submit"]').click();
       await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({ timeout: 45000 });
-      await navigate('planner');
       await expect(page.locator('#daily-planner-module')).toContainText(savedPlan.priorityTasks[0].task);
       expect(await readDocument(`daily_plans/${savedPlan.date}`)).toEqual(savedPlan);
       await navigate('scanner');

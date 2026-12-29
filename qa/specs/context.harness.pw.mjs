@@ -52,8 +52,11 @@ test('sections follow submitted topics, survive reload and stay separate across 
   await expect(nav).toBeHidden();
   await expect(nav.locator('#nav-tab-check-in')).toHaveAttribute('aria-current', 'page');
   await page.locator('#aim-brand-logo').click();
-  await expect(nav.locator('#nav-tab-home')).toHaveCount(0);
-  await expect(nav.locator('#nav-tab-planner')).not.toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('#nav-tab-planner')).toHaveAttribute('aria-current', 'page');
+  await trigger.click();
+  await expect(nav.getByRole('button', { name: 'Overview & Coaches', exact: true })).toBeVisible();
+  await nav.locator('#nav-tab-home').click();
+  await expect(nav.locator('#nav-tab-home')).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('button', { name: 'Wellness', exact: true })).toHaveCount(0);
   await expect(nav.getByRole('button', { name: 'Relationships', exact: true })).toHaveCount(0);
   await expect(page.locator('#aim-coach-nav')).toHaveCount(0);
