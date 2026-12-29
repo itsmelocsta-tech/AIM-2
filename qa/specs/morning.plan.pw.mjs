@@ -62,7 +62,7 @@ test('the unfinished action appears first and reading task text does not mark it
   await expect(tasks.first()).toContainText('Finish a sketch');
   await expect(tasks.last()).toContainText('Send the draft');
   const toggle=tasks.first().getByRole('checkbox');
-  await tasks.first().getByText('Start here — your next action.').click();
+  await tasks.first().getByText('Your next move',{exact:true}).click();
   await expect(toggle).toHaveAttribute('aria-checked','false');
   await toggle.click();
   await expect(section.getByRole('checkbox',{name:/Finish a sketch.*done/})).toHaveAttribute('aria-checked','true');
