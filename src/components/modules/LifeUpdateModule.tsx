@@ -145,9 +145,9 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
   };
 
   // Submit Life Update for GPS Analysis
-  const handleAnalyzeUpdate = async (e?: React.FormEvent) => {
+  const handleAnalyzeUpdate = async (e?: React.FormEvent, correctedContent?: string) => {
     if (e) e.preventDefault();
-    const content = updateText.trim();
+    const content = (correctedContent ?? updateText).trim();
     if (!content) {
       onToast('Please enter what changed before updating.');
       return;
@@ -158,7 +158,11 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
       setIsVoiceListening(false);
     }
 
-    onUserMention?.(content);
+    // The edited interpretation is the new source of truth. Never apply the old proposal.
+    if (correctedContent !== undefined) setUpdateText(content);
+    setIsEditingUnderstanding(false);
+    setCurrentAnalysis(null);
+    setPendingUpdateRecord(null);
     setFlowState('analyzing');
     setRerouteError(null);
 
@@ -219,7 +223,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
 
   // Save the complete confirmed change before telling the user it succeeded.
   const handleConfirmAndReroute = async () => {
-    if (!currentAnalysis || !pendingUpdateRecord || isSavingReroute) return;
+    if (!currentAnalysis || !pendingUpdateRecord || isSavingReroute || isEditingUnderstanding) return;
     if (pendingUpdateRecord.previousPlanSnapshot && JSON.stringify(pendingUpdateRecord.previousPlanSnapshot) !== JSON.stringify({ priorityTasks: dailyPlan.priorityTasks, timeBlocks: dailyPlan.timeBlocks })) {
       setFlowState('failed'); setRerouteError('Your plan changed while AIM was analyzing. Retry to review the current plan.'); return;
     }
@@ -289,6 +293,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
         plan: updatedPlan, update: finalizedRecord, memory: timelineMemory,
         goals: updatedGoals, profile: updatedProfile,
       });
+      onUserMention?.(finalizedRecord.originalContent);
       setPendingUpdateRecord(finalizedRecord);
       setFlowState('rerouted_summary');
       setUpdateText('');
@@ -305,7 +310,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
 
   // 2. CONFIRMATION: "Save Without Changing My Plan"
   const handleSaveWithoutRerouting = async () => {
-    if (!pendingUpdateRecord || isSavingReroute) return;
+    if (!pendingUpdateRecord || isSavingReroute || isEditingUnderstanding) return;
     setIsSavingReroute(true);
 
     const savedRecord: LifeUpdate = {
@@ -328,6 +333,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
     };
     try {
       await onCommitLifeNote(savedRecord, timelineMemory);
+      onUserMention?.(savedRecord.originalContent);
       setUpdateText('');
       setVoiceTranscript('');
       setFlowState('input');
@@ -539,7 +545,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                 <RefreshCw className="w-6 h-6 text-indigo-400 animate-spin" />
               </div>
               <div className="space-y-1">
-                <h3 className="text-base font-bold text-white">AIM GPS Recalculating…</h3>
+                <h3 className="text-base font-bold text-white">AIM is reviewing your update…</h3>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
                   Analyzing affected goals, tasks, dependencies, and priorities without altering your completed wins.
                 </p>
@@ -590,6 +596,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                     Edit AIM's interpretation directly:
                   </label>
                   <VoiceTextarea
+                    aria-label="Corrected update"
                     rows={3}
                     value={editingUnderstoodPoints.join('\n')}
                     onChange={(e) => setEditingUnderstoodPoints(e.target.value.split('\n'))}
@@ -598,8 +605,8 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                 </div>
               )}
 
-              {/* Proposed Action Preview */}
-              <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-2">
+              {/* Only display a proposal for the latest reviewed understanding. */}
+              {!isEditingUnderstanding && <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-2">
                 <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">
                   {currentAnalysis.planImpact === 'none' ? 'Your plan can stay as it is' : 'Changes to confirm'}
                 </span>
@@ -608,20 +615,28 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                     {[...previewChanges, ...previewRemoved].map((change, index) => <li key={index}>• {change}</li>)}
                   </ul>
                 ) : <p className="text-xs sm:text-sm text-slate-300">No concrete changes to your plan were proposed. You can save this update without changing your plan.</p>}
-              </div>
+              </div>}
 
-              {/* 3 Required Action Buttons */}
+              {/* Review corrected information before any commit. */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
                 <button
                   type="button"
                   id="btn-edit-understanding"
-                  onClick={() => setIsEditingUnderstanding(!isEditingUnderstanding)}
+                  disabled={isSavingReroute || (isEditingUnderstanding && !editingUnderstoodPoints.join(' ').trim())}
+                  onClick={() => {
+                    if (!isEditingUnderstanding) setIsEditingUnderstanding(true);
+                    else void handleAnalyzeUpdate(undefined, editingUnderstoodPoints.join('\n'));
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors text-center"
                 >
-                  {isEditingUnderstanding ? 'Done Editing' : 'Edit What AIM Understood'}
+                  {isEditingUnderstanding ? 'Review corrected update' : 'Edit What AIM Understood'}
                 </button>
 
-                <button
+                {isEditingUnderstanding && <button type="button" onClick={() => {
+                  setEditingUnderstoodPoints(currentAnalysis.understandingSummary || []);
+                  setIsEditingUnderstanding(false);
+                }} className="px-4 py-2 rounded-xl border border-slate-700 text-xs text-slate-300">Cancel edit</button>}
+                {!isEditingUnderstanding && <button
                   type="button"
                   id="btn-save-without-changing"
                   onClick={handleSaveWithoutRerouting}
@@ -629,9 +644,9 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                   className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold transition-colors text-center"
                 >
                   Save Without Changing My Plan
-                </button>
+                </button>}
 
-                {currentAnalysis.planImpact !== 'none' && (previewChanges.length > 0 || previewRemoved.length > 0) && <button
+                {!isEditingUnderstanding && currentAnalysis.planImpact !== 'none' && (previewChanges.length > 0 || previewRemoved.length > 0) && <button
                   type="button"
                   id="btn-confirm-reroute"
                   onClick={handleConfirmAndReroute}

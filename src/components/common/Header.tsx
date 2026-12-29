@@ -67,9 +67,10 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Brand & Identity */}
         <button type="button"
           id="aim-brand-logo"
-          onClick={() => setActiveTab('home')}
+          onClick={() => setActiveTab(isOnboarding ? 'home' : 'planner')}
           className="flex items-center gap-1.5 sm:gap-2.5 cursor-pointer group shrink-0"
-          title="Return to AIM Home"
+          title={isOnboarding ? "Return to AIM Home" : "Open Today’s Plan"}
+          aria-label={isOnboarding ? "Return to AIM Home" : "Open Today’s Plan"}
         >
           <AimBrand />
           <div>
@@ -100,6 +101,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'bg-emerald-950/40 text-emerald-300 border-emerald-800/60 hover:bg-emerald-900/40'
                 : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-slate-200'
             }`}
+            aria-label="Google Drive"
             title="Google Drive Sync Status"
           >
             <Cloud className={`w-3.5 h-3.5 ${driveState.isConnected ? 'text-emerald-400' : 'text-slate-400'}`} />
@@ -113,6 +115,7 @@ export const Header: React.FC<HeaderProps> = ({
             id="quick-capture-header-btn"
             onClick={onOpenQuickCapture}
             className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs rounded-xl font-medium bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition-colors"
+            aria-label="Capture"
             title="Quick Note or Thought"
           >
             <PlusCircle className="w-3.5 h-3.5 text-emerald-400" />
@@ -124,6 +127,7 @@ export const Header: React.FC<HeaderProps> = ({
             id="foundation-session-btn"
             onClick={onOpenFoundationModal}
             className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 transition-colors"
+            aria-label="Your goals"
             title="Your goals"
           >
             <Sliders className="w-3.5 h-3.5" />
@@ -140,6 +144,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'bg-indigo-950/40 text-indigo-300 border-indigo-800/60 hover:bg-indigo-900/40'
                   : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-slate-200'
               }`}
+              aria-label={isAuthenticated ? "Account" : "Sign in to AIM"}
               title={isAuthenticated ? `Account: ${userEmail || 'Active'}` : 'Sign In to AIM'}
             >
               <ShieldCheck className={`w-3.5 h-3.5 ${isAuthenticated ? 'text-indigo-400' : 'text-slate-400'}`} />

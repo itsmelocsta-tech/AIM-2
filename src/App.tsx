@@ -78,7 +78,7 @@ export default function App() {
     return () => window.removeEventListener('aim:authentication-required', requestSignIn);
   }, []);
 
-  // Default to calm, conversational home
+  // New accounts use the introduction; returning accounts open their actionable plan.
   const [activeTab, setActiveTab] = useState<string>('home');
 
   // Core Life OS State
@@ -203,6 +203,7 @@ export default function App() {
         }
         const savedJob = jobScannerService.getListings().find((job) => job.fitRating === 'strong_fit' && job.status === 'active' && job.provenance === 'verified' && !job.isMock && !job.is_mock) || null;
         setDailyRecommendation(aimContextService.generateDailyRecommendation(remoteContext || DEFAULT_PERSONAL_CONTEXT, remoteProjects || [], savedJob));
+        setActiveTab(remoteProfile?.onboardingCompleted ? 'planner' : 'home');
         setLoadedUserId(user.uid);
       } catch (err) {
         if (isCancelled) return;
@@ -563,19 +564,12 @@ export default function App() {
     if (!guideStep) return;
     const next = guideStep === 'intro' ? 'planner' : guideStep === 'planner' ? 'check-in' : 'done';
     handleUpdateProfile({ ...userProfile, firstRunGuideStep: next });
-    if (next === 'done') setActiveTab('home');
+    if (next === 'done') setActiveTab('planner');
   };
 
   useEffect(() => {
     if (!unlockedModules.has(activeTab as any) || (activeTab === 'relationships' && !isPremium)) setActiveTab('home');
   }, [activeTab, unlockedModules, isPremium]);
-
-  const totalLearnedItems =
-    memories.length +
-    goals.length +
-    dailyPlan.priorityTasks.length +
-    wellnessLogs.length +
-    lifeUpdates.length;
 
   const coachView = (initialCoachId: CoachId = 'guidance') => <CoachShell
     key={`${user?.uid}-${initialCoachId}`} initialCoachId={initialCoachId} availableCoaches={navigation.coaches}
@@ -601,7 +595,6 @@ export default function App() {
         userEmail={user?.email || (user?.isAnonymous ? 'Guest Account' : null)}
         activeTab={currentTab}
         setActiveTab={setActiveTab}
-        unlockedSpacesCount={totalLearnedItems}
         availableModules={unlockedModules}
         onNavigateToSpace={id => id === 'relationships' ? requirePremiumUi(() => setActiveTab(id)) : setActiveTab(id)}
         isOnboarding={isOnboarding || Boolean(guideStep)}
@@ -764,6 +757,7 @@ export default function App() {
             userProfile={userProfile}
             goals={goals}
             projects={aimProjects}
+            onOpenCheckIn={!guideStep ? () => setActiveTab('check-in') : undefined}
             onSaveGeneratedPlan={handleSaveGeneratedPlan}
             onUpdatePlan={handleUpdateDailyPlan}
             onUpdateProfile={handleUpdateProfile}

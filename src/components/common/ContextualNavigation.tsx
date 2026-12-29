@@ -5,6 +5,7 @@ import type { AimModuleId } from '../../services/moduleAccessService';
 const tabs: { id: AimModuleId; label: string; icon: React.ElementType }[] = [
   { id: 'planner', label: 'Today’s Plan', icon: Calendar },
   { id: 'check-in', label: 'Check-In', icon: Send },
+  { id: 'home', label: 'Overview & Coaches', icon: Users },
   { id: 'chat', label: 'Conversation', icon: MessageSquare },
   { id: 'scanner', label: 'Your Opportunities', icon: Compass },
   { id: 'projects', label: 'Projects', icon: Layers },
@@ -50,7 +51,6 @@ export function ContextualNavigation({ availableModules, activeTab, onNavigate, 
       className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs rounded-xl font-medium bg-slate-900/90 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors">
       <Compass className="w-3.5 h-3.5 text-indigo-400 shrink-0" aria-hidden="true" />
       <span className="hidden sm:inline">Life Spaces</span>
-      {unlockedSpacesCount > 0 && <span className="px-1.5 py-0.2 rounded-full bg-indigo-900 text-indigo-200 text-[10px]">{unlockedSpacesCount}</span>}
       <ChevronDown className="hidden sm:block w-3 h-3 shrink-0" aria-hidden="true" />
     </button>
     <nav id="aim-life-spaces-menu" aria-label="Your AIM sections" hidden={!open}

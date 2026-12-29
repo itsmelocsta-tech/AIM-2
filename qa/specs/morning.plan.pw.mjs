@@ -14,7 +14,7 @@ test('morning plan recovers after failure, saves generated work without undefine
     }});
   });
   await page.goto('/qa/plan-harness/?morning');
-  await page.getByRole('button',{name:'Morning check-in',exact:true}).click();
+  await page.getByRole('button',{name:'Adjust today’s plan',exact:true}).click();
   await page.locator('textarea').first().fill('Write one paragraph');
   const make = page.getByRole('button',{name:'Make my daily plan',exact:true});
   await make.click();
@@ -22,7 +22,7 @@ test('morning plan recovers after failure, saves generated work without undefine
   await expect(page.getByLabel('Saved plan state')).toContainText('Finish a sketch');
   await expect(page.getByLabel('Saved plan state')).toContainText('Send the draft');
   await expect(page.getByLabel('Saved plan state')).not.toContainText('Write a paragraph');
-  await page.getByRole('button',{name:'Morning check-in',exact:true}).click();
+  await page.getByRole('button',{name:'Adjust today’s plan',exact:true}).click();
   await expect(page.locator('textarea').first()).toHaveValue('Write one paragraph');
   await page.getByRole('button',{name:'Make my daily plan',exact:true}).click();
   await expect(page.getByLabel('Plan notification')).toContainText('Today’s plan is ready');
@@ -44,9 +44,26 @@ test('empty daily plan automatically offers the saved unfinished milestone witho
 test('rejected request does not create a fallback task or alter saved work', async ({page}) => {
   await page.route('**/api/aim/plan', route => route.fulfill({status:422,json:{code:'AI_CONTENT_BLOCKED'}}));
   await page.goto('/qa/plan-harness/?morning');
-  await page.getByRole('button',{name:'Morning check-in',exact:true}).click();
+  await page.getByRole('button',{name:'Adjust today’s plan',exact:true}).click();
   await page.getByRole('button',{name:'Make my daily plan',exact:true}).click();
   await expect(page.getByLabel('Plan notification')).toContainText('could not safely process');
   await expect(page.getByLabel('Saved plan state')).toContainText('Send the draft');
   await expect(page.getByLabel('Saved plan state')).not.toContainText('Finish a sketch');
+});
+
+test('the unfinished action appears first and reading task text does not mark it done', async ({page}) => {
+  await page.route('**/api/aim/plan', route => route.fulfill({status:503,json:{code:'AI_UNAVAILABLE'}}));
+  await page.goto('/qa/plan-harness/?morning');
+  await page.getByRole('button',{name:'Adjust today’s plan',exact:true}).click();
+  await page.getByRole('button',{name:'Make my daily plan',exact:true}).click();
+  const section=page.getByRole('region',{name:'Here’s what we’re doing today'});
+  const tasks=section.locator('article');
+  await expect(tasks.first()).toContainText('Start here — your next action.');
+  await expect(tasks.first()).toContainText('Finish a sketch');
+  await expect(tasks.last()).toContainText('Send the draft');
+  const toggle=tasks.first().getByRole('checkbox');
+  await tasks.first().getByText('Start here — your next action.').click();
+  await expect(toggle).toHaveAttribute('aria-checked','false');
+  await toggle.click();
+  await expect(section.getByRole('checkbox',{name:/Finish a sketch.*done/})).toHaveAttribute('aria-checked','true');
 });
