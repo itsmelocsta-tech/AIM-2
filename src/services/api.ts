@@ -2,6 +2,12 @@ import { authenticatedFetch, AuthenticationError } from './authenticatedFetch';
 import { UserProfile, DailyPlan, MonetizationOffer, CoachId, CoachResponse, ScheduleItem, Goal, MemoryItem, WellnessLog, LifeUpdate } from '../types';
 import { intelligenceService, CompactOrbContext, LifePriorityAssessmentResult, WisdomSynthesisResultClient } from './intelligenceService';
 import { publishUserMention } from './contextualNavigationService';
+export class PlanGenerationError extends Error {
+  constructor(public readonly status: number) {
+    super('Plan request returned status ' + status);
+    this.name = 'PlanGenerationError';
+  }
+}
 export const api = {
   async interactWithCoach(params: {
     coachId: CoachId;
@@ -165,12 +171,12 @@ export const api = {
         body: JSON.stringify(params),
       });
       if (!response.ok) {
-        throw new Error(`Server returned ${response.status}`);
+        throw new PlanGenerationError(response.status);
       }
       return await response.json();
     } catch (error) {
       if (error instanceof AuthenticationError) throw error;
-      console.warn('API generateDailyPlan unavailable:', error);
+      console.warn('API generateDailyPlan unavailable.');
       throw error;
     }
   },
@@ -240,9 +246,10 @@ export const api = {
     userProfile?: import('../types').UserProfile;
     wellnessLogs?: import('../types').WellnessLog[];
     recentUpdates?: import('../types').LifeUpdate[];
+    checkIn?: boolean;
   }): Promise<import('../types').LifeUpdateAnalysisResult> {
     try {
-      const response = await authenticatedFetch('/api/aim/life-update-analyze', {
+      const response = await authenticatedFetch(params.checkIn ? '/api/aim/check-in-analyze' : '/api/aim/life-update-analyze', {
         method: 'POST',
         body: JSON.stringify(params),
       });

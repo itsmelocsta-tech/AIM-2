@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DailyPlannerModule } from '../../src/components/modules/DailyPlannerModule';
+import { LifeUpdateModule } from '../../src/components/modules/LifeUpdateModule';
+import { EveningReflectionPanel } from '../../src/components/modules/EveningReflectionPanel';
 import { ConversationalHomeModule } from '../../src/components/modules/ConversationalHomeModule';
 import { DEFAULT_PROFILE, DEFAULT_DAILY_PLAN, storageService } from '../../src/services/storage';
+import { prepareTodayPlan } from '../../src/services/nextActionPlanner';
 import '../../src/index.css';
 const userId = 'fictional-copy-review';
 const key = 'fictional-plan-copy-commit';
@@ -33,4 +37,39 @@ function Harness() {
     {profile.onboardingCompleted && <section aria-label="Saved plan"><h2>Your saved plan</h2><p>{plan.theme}</p><p>{plan.priorityTasks[0]?.task}</p><p>{chat.at(-1)?.content}</p></section>}
   </main>;
 }
-createRoot(document.getElementById('root')).render(<Harness/>);
+const plannerKey = 'fictional-morning-plan';
+const morningGoal = {id:'art',title:'Finish my art book',why:'Finish my book',category:'Creative Projects',targetDate:'2027-01-30',currentProgress:10,obstacles:[],milestones:[{id:'sketch',title:'Finish a sketch',completed:false}],status:'active',createdAt:'2026-12-01'};
+const morningProfile = { ...DEFAULT_PROFILE, id:userId, onboardingCompleted:true };
+const morningInitial = { ...DEFAULT_DAILY_PLAN, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
+const layoutInitial = { ...morningInitial, timeBlocks:[{id:'fixture-block', time:'10:00 - 10:15', title:'Saved time block',details:'Do the saved work',completed:false}], eveningReflection:{summary:'Previously saved evening reflection',winsAcknowledged:[],patternsIdentified:[],adjustmentsForTomorrow:[],closingThought:'Rest',userNotes:'Saved note'}, priorityTasks: [{ id:'done', task:'Send the draft', category:'Personal', timeEstimate:'15m', impact:'High', completed:true }] };
+function MorningHarness() {
+  const [plan, setPlan] = useState(() => JSON.parse(localStorage.getItem(plannerKey) || 'null') || (new URLSearchParams(location.search).has('empty') ? prepareTodayPlan(DEFAULT_DAILY_PLAN,{profile:morningProfile,goals:[morningGoal],projects:[]}) : new URLSearchParams(location.search).has('layout') ? layoutInitial : morningInitial));
+  const [toast, setToast] = useState('');
+  const save = next => {
+    if (Object.values(next).some(value => value === undefined)) throw new Error('Firestore rejects undefined fields');
+    localStorage.setItem(plannerKey, JSON.stringify(next)); setPlan(next);
+  };
+  const [checkIn,setCheckIn] = useState(false);
+  return <main className="min-h-screen bg-slate-950 text-white p-3">
+    <button type="button" onClick={()=>setCheckIn(value=>!value)}>{checkIn ? 'Return to Today’s Plan' : 'Open Check-In fixture'}</button>
+    <output aria-label="Plan notification">{toast}</output>
+    {checkIn ? <EveningReflectionPanel dailyPlan={plan} userProfile={morningProfile} goals={[morningGoal]} onSavePlan={async next=>{save(next);return true;}} onUpdateProfile={()=>{}} onToast={setToast}/> : <DailyPlannerModule dailyPlan={plan} userProfile={morningProfile} goals={[morningGoal]}
+      onUpdatePlan={save} onUpdateProfile={()=>{}} onToast={setToast}/>}
+    <output aria-label="Saved plan state">{JSON.stringify(plan)}</output>
+  </main>;
+}
+function FinishHarness() {
+  const [plan,setPlan] = useState({...DEFAULT_DAILY_PLAN,date:'2026-12-29',availableHours:2,priorityTasks:[{id:'scan',task:'Scan the completed artwork',category:'Creative Projects',timeEstimate:'30m',impact:'High',completed:false}],timeBlocks:[]});
+  const [updates,setUpdates] = useState([]);
+  const [screen,setScreen] = useState(new URLSearchParams(location.search).has('checkin') ? 'checkin' : 'planner');
+  const goals = [{...morningGoal,milestones:[{id:'sample',title:'Print a sample book',completed:false}]}];
+  const [toast,setToast] = useState('');
+  return <main className="min-h-screen bg-slate-950 text-white p-3">
+    {screen === 'checkin' ? <LifeUpdateModule checkIn userProfile={morningProfile} dailyPlan={plan} goals={goals} wellnessLogs={[]} lifeUpdates={updates} onUpdateLifeUpdates={setUpdates}
+      onCommitReroute={async data=>{setPlan(data.plan);setUpdates([data.update,...updates]);}} onCommitLifeNote={async update=>setUpdates([update,...updates])}
+      onNavigateToTab={setScreen} onToast={setToast}/> : <DailyPlannerModule dailyPlan={plan} userProfile={morningProfile} goals={goals} onUpdatePlan={setPlan} onUpdateProfile={()=>{}} onToast={setToast}/>}
+    <output aria-label="Plan notification">{toast}</output>
+  </main>;
+}
+const params = new URLSearchParams(location.search);
+createRoot(document.getElementById('root')).render(params.has('future') || params.has('checkin') ? <FinishHarness/> : params.has('morning') ? <MorningHarness/> : <Harness/>);

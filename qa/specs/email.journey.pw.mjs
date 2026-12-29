@@ -1,16 +1,16 @@
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { test, expect, request } from '@playwright/test';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import { getFirestore, collection, doc, getDoc, getDocs, deleteDoc } from 'firebase/firestore';
 
-const config = JSON.parse(readFileSync(new URL('../../firebase-applet-config.json', import.meta.url), 'utf8'));
+import { getFirebasePreviewConfig } from '../helpers/verify-firebase-preview.mjs';
 
 // Keep credentials and Firebase responses in memory. No storage-state files,
 // traces, video, account screens, or response bodies are attached. The only
 // screenshots crop fictional content or the Premium dialog, excluding account controls.
 test('real Basic email account completes onboarding, persistence, opportunities and sign-in', async ({ page }, testInfo) => {
+  const config = await getFirebasePreviewConfig();
   const cleanup = await request.newContext({ timeout: 20000 });
   const suffix = randomUUID();
   const email = `aim-qa-${suffix}@example.com`;
@@ -22,8 +22,9 @@ test('real Basic email account completes onboarding, persistence, opportunities 
   const verified = [];
   const note = name => { verified.push(name); testInfo.annotations.push({ type: 'verified', description: `${name}: PASS` }); };
   async function navigate(id) {
+    if (id === 'home') { await page.locator('#aim-brand-logo').click(); return; }
     const tab = page.locator(`#nav-tab-${id}`);
-    if (!(await tab.isVisible())) await page.getByText('More', { exact: true }).click();
+    if (!(await tab.isVisible())) await page.locator('#explore-spaces-header-btn').click();
     await tab.click();
   }
   async function enterCredentials() {
@@ -155,13 +156,49 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await page.locator('#aim-first-run-next-intro').click();
       await page.locator('#aim-first-run-next-planner').click();
       await page.locator('#aim-first-run-next-check-in').click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible();
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible();
       await navigate('planner');
       await expect(page.locator('#daily-planner-module')).toBeVisible();
       const plans = await getDocs(collection(db, 'users', uid, 'daily_plans'));
       savedPlan = plans.docs[0]?.data();
       expect(savedPlan?.priorityTasks?.length).toBeGreaterThan(0);
       note('Firebase plan reload and first-run guide persistence');
+    });
+
+    await test.step('Generate and persist a daily plan from the actual planner', async () => {
+      await page.getByRole('button', { name: 'Morning check-in', exact: true }).click();
+      await page.getByPlaceholder('e.g. Focus on closing the $3,500 proposal with Alex, ship project deliverables, keep energy high, and hit the gym at 4:30pm.').fill('Spend today identifying two potential illustration clients and drafting a simple outreach message.');
+      const generated = page.waitForResponse(r => r.url().endsWith('/api/aim/plan'), { timeout: 120000 });
+      await page.getByRole('button', { name: 'Make my daily plan', exact: true }).click();
+      const response = await generated;
+      expect(response.status()).toBe(200);
+      const result = await response.json();
+      expect(result.topThreePriorityTasks.length).toBeGreaterThan(0);
+      await expect(page.getByText('Today’s plan is ready. Start with one task you can finish.', { exact: true })).toBeVisible({ timeout: 45000 });
+      const updated = await readDocument('daily_plans/' + savedPlan.date);
+      expect(updated.priorityTasks.some(task => !task.completed && !!task.description)).toBe(true);
+      savedPlan = updated;
+      note('Real daily plan generation from planner and Firebase persistence');
+    });
+
+    await test.step('Conversational Check-In interprets a real goal-related update', async () => {
+      await navigate('check-in');
+      await expect(page.getByRole('heading', { name: "So what's up? Anything interesting today?" })).toBeVisible();
+      await page.getByRole('textbox', { name: 'Your check-in' }).fill('I have a specific new priority for my illustration business: spend 15 minutes today preparing one sample sketch for my portfolio. Please add this task.');
+      const interpreted = page.waitForResponse(r => r.url().endsWith('/api/aim/check-in-analyze'), { timeout: 120000 });
+      await page.getByRole('button', { name: 'Check in', exact: true }).click();
+      const response = await interpreted;
+      expect(response.status()).toBe(200);
+      await expect(page.locator('#aim-confirmation-card')).toBeVisible({ timeout: 30000 });
+      // Require a genuine proposed action, not merely an acknowledgment.
+      await expect(page.locator('#btn-confirm-reroute')).toBeVisible();
+      await page.locator('#btn-confirm-reroute').click();
+      await expect(page.locator('#aim-rerouted-success-card')).toBeVisible({ timeout: 45000 });
+      const updated = await readDocument('daily_plans/' + savedPlan.date);
+      expect(updated.priorityTasks.length).toBeGreaterThan(savedPlan.priorityTasks.length);
+      savedPlan = updated;
+      await page.locator('#btn-view-updated-plan').click();
+      note('Real Basic Check-In analysis and confirmed Firebase plan update');
     });
 
     await test.step('Dictate and save Quick Capture on the deployed app', async () => {
@@ -214,7 +251,7 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await page.evaluate(() => localStorage.clear());
       await page.reload();
       await page.getByRole('button', { name: 'Agree and continue', exact: true }).click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible({ timeout: 45000 });
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({ timeout: 45000 });
       await navigate('scanner');
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Illustration clients');
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Austin');
@@ -236,14 +273,14 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await page.evaluate(() => localStorage.clear());
       await page.reload();
       await page.getByRole('button', { name: 'Agree and continue', exact: true }).click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible({ timeout: 45000 });
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({ timeout: 45000 });
       await navigate('wellness');
       await expect(wellness.locator('textarea')).toHaveValue('Fictional QA note: a short walk helped me take a break.');
       for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1280, height: 900 }]]) {
         await page.setViewportSize(viewport);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await testInfo.attach(`fictional-wellness-${name}`, {
-          body: await wellness.locator('form').screenshot({ style: '#aim-main-header, #aim-primary-nav, #aim-primary-nav * { visibility: hidden !important; }' }),
+          body: await wellness.locator('form').screenshot({ style: '#aim-main-header, #aim-life-spaces-menu, #aim-life-spaces-menu * { visibility: hidden !important; }' }),
           contentType: 'image/png',
         });
       }
@@ -292,23 +329,28 @@ test('real Basic email account completes onboarding, persistence, opportunities 
 
     await test.step('Sign out and back in, then verify the saved account state', async () => {
       const account = page.locator('#aim-account-btn');
-      const bounds = await account.boundingBox();
-      expect(bounds?.x).toBeGreaterThanOrEqual(0);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+      for (const width of [320, 375, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const bounds = await account.boundingBox();
+        expect(bounds?.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
       await account.click();
       await page.getByRole('button', { name: 'Sign Out of Account', exact: true }).click();
       await page.getByRole('button', { name: 'Get started', exact: true }).click();
       const form = page.locator('form').filter({ has: page.locator('input[type="email"]') });
       await enterCredentials();
       await form.locator('button[type="submit"]').click();
-      await expect(page.locator('#aim-primary-nav')).toBeVisible({ timeout: 45000 });
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({ timeout: 45000 });
       await navigate('planner');
       await expect(page.locator('#daily-planner-module')).toContainText(savedPlan.priorityTasks[0].task);
       expect(await readDocument(`daily_plans/${savedPlan.date}`)).toEqual(savedPlan);
       await navigate('scanner');
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Illustration clients');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      const screenshotOptions = { style: '#aim-main-header, #aim-primary-nav, #aim-primary-nav * { opacity: 0 !important; visibility: hidden !important; }' };
+      const screenshotOptions = { style: '#aim-main-header, #aim-life-spaces-menu, #aim-life-spaces-menu * { opacity: 0 !important; visibility: hidden !important; }' };
       await testInfo.attach('fictional-opportunity-phone', { body: await page.locator('#opportunity-scanner-screen').screenshot(screenshotOptions), contentType: 'image/png' });
       await page.setViewportSize({ width: 1280, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

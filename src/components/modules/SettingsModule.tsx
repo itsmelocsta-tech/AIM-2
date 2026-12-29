@@ -1,6 +1,6 @@
 import { VoiceInput } from '../common/VoiceTextField';
 import React, { useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
+import { useOptionalAuth } from '../../context/AuthContext';
 import { AtmosphereCalibration } from './AtmosphereCalibration';
 import { FractalSoundscapes } from './FractalSoundscapes';
 import {
@@ -8,7 +8,6 @@ import {
   MapPin,
   Car,
   ShieldCheck,
-  Calendar,
   Download,
   Trash2,
   Save,
@@ -16,7 +15,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { PersonalOperatingContext, AIMProject } from '../../types';
-import { aimContextService } from '../../services/aimContextService';
+import { aimContextService, withoutRetiredOpportunitySettings } from '../../services/aimContextService';
 
 interface SettingsModuleProps {
   context: PersonalOperatingContext;
@@ -34,29 +33,31 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   showAtmosphere = false,
 }) => {
   const [formData, setFormData] = useState<PersonalOperatingContext>(() => ({
-    ...context,
+    ...withoutRetiredOpportunitySettings(context),
     location: context?.location || '',
     searchRadiusMiles: context?.searchRadiusMiles || 25,
     hasPersonalVehicle: context?.hasPersonalVehicle ?? context?.transportation?.hasPersonalVehicle ?? false,
-    needsEmployerVehicle: context?.needsEmployerVehicle ?? context?.transportation?.needsEmployerVehicle ?? false,
+    needsEmployerVehicle: false,
     driverLicenseType: context?.driverLicenseType || context?.transportation?.driverLicenseType || '',
     cleanDrivingRecord: context?.cleanDrivingRecord ?? context?.transportation?.cleanDrivingRecord ?? true,
     licenseReissueDateNote: context?.licenseReissueDateNote || context?.transportation?.licenseReissueDate || '',
     historicalDrivingExperience: context?.historicalDrivingExperience || context?.transportation?.historicalDrivingExp || '',
-    autoScanWeekdays: context?.autoScanWeekdays ?? true,
-    scanTime: context?.scanTime || '07:30 AM',
+    autoScanWeekdays: false,
   }));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const { user } = useAuth();
+  const user = useOptionalAuth()?.user;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const updatedContext: PersonalOperatingContext = {
       ...formData,
+      // Retired controls must not silently enable restrictions or scheduling.
+      needsEmployerVehicle: false,
+      autoScanWeekdays: false,
       transportation: {
         ...(formData.transportation || {}),
         hasPersonalVehicle: Boolean(formData.hasPersonalVehicle),
-        needsEmployerVehicle: Boolean(formData.needsEmployerVehicle),
+        needsEmployerVehicle: false,
       } as PersonalOperatingContext['transportation'],
     };
     onUpdateContext(updatedContext);
@@ -97,7 +98,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           Operating System Context & Constraints
         </h1>
         <p className="text-xs text-slate-400 mt-0.5">
-          Choose your location, travel preferences, and scanner schedule.
+          Choose your location, commute range, and vehicle access.
         </p>
       </div>
 
@@ -162,55 +163,6 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               </div>
             </label>
 
-            <label className="flex items-start gap-2 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(formData.needsEmployerVehicle)}
-                onChange={(e) => setFormData({ ...formData, needsEmployerVehicle: e.target.checked })}
-                className="rounded border-slate-700 text-indigo-600 mt-0.5"
-              />
-              <div>
-                <span className="font-semibold text-white">Employer-Provided Vehicle Required on Duty</span>
-                <p className="text-slate-400 text-[11px] mt-0.5">
-                  Filters out gig delivery (DoorDash, Uber, Amazon Flex) that require personal car wear-and-tear.
-                </p>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        {/* Section 4: Automatic Scan Schedule */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center gap-2 text-white font-bold text-sm">
-            <Calendar className="w-4 h-4 text-indigo-400" />
-            <h2>Scheduled Opportunity Scanning</h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <label className="flex items-start gap-2 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={Boolean(formData.autoScanWeekdays)}
-                onChange={(e) => setFormData({ ...formData, autoScanWeekdays: e.target.checked })}
-                className="rounded border-slate-700 text-indigo-600 mt-0.5"
-              />
-              <div>
-                <span className="font-semibold text-white">Enable Weekday Morning Scan (Mon-Fri)</span>
-                <p className="text-slate-400 text-[11px] mt-0.5">
-                  Automatically scans DFW airport, shuttle, and fleet jobs every weekday morning.
-                </p>
-              </div>
-            </label>
-
-            <div>
-              <label className="block text-slate-400 font-semibold mb-1">Scan Trigger Time</label>
-              <VoiceInput
-                type="text"
-                value={formData.scanTime || ''}
-                onChange={(e) => setFormData({ ...formData, scanTime: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
-              />
-            </div>
           </div>
         </div>
 

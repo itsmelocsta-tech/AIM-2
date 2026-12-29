@@ -1,8 +1,7 @@
 import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
-import { getFirestore } from 'firebase-admin/firestore';
 import { getFirebaseAdminApp } from './firebaseAdmin';
-import firebaseConfig from '../firebase-applet-config.json';
+import { getFirebaseFirestore } from './firebaseFirestore';
 import playLaunchOffer from '../play-launch-offer.json';
 import {
   ProtectedPlaySubscriptionRecord,
@@ -601,7 +600,7 @@ export async function handlePlayRtdnNotification(params: {
   if (!app) {
     throw new PlayBillingError('FIRESTORE_UNAVAILABLE', 'Firebase Admin is unavailable.', 503);
   }
-  const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  const db = getFirebaseFirestore(app);
   const tokenSnap = await db.doc(`billing_tokens/${tokenHash}`).get();
   const tokenData = tokenSnap.data() as { uid?: string; productId?: string; replacedByTokenHash?: string } | undefined;
 

@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
@@ -10,12 +11,22 @@ import {
   User as FirebaseUser,
   signInAnonymously,
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { initializeFirestore } from 'firebase/firestore';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { resolveFirebaseTarget } from '../../config/firebaseTarget';
+
+const firebaseConfig = resolveFirebaseTarget({
+  VITE_AIM_FIREBASE_ENVIRONMENT: import.meta.env.VITE_AIM_FIREBASE_ENVIRONMENT,
+  VITE_AIM_FIREBASE_CONFIG: import.meta.env.VITE_AIM_FIREBASE_CONFIG,
+});
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APP_CHECK_SITE_KEY?.trim();
+if (appCheckSiteKey && typeof document !== 'undefined') {
+  initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+}
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(app, { ignoreUndefinedProperties: true }, firebaseConfig.firestoreDatabaseId);
 export const googleProvider = new GoogleAuthProvider();
 
 export async function signInWithGoogle() {

@@ -6,6 +6,7 @@ import {
   getDocs,
   deleteDoc,
   writeBatch,
+  query, where, orderBy, limit, runTransaction,
 } from 'firebase/firestore';
 import { db } from '../firebaseClient';
 import {
@@ -19,6 +20,7 @@ import {
   PersonalOperatingContext,
   DailyPlan,
 } from '../../types';
+import { withoutRetiredOpportunitySettings } from '../aimContextService';
 import { AimEntitlement } from '../entitlementService';
 
 export const firestoreRepository = {
@@ -59,7 +61,7 @@ export const firestoreRepository = {
     const ref = doc(db, 'users', userId, 'settings', 'context');
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      return snap.data() as PersonalOperatingContext;
+      return withoutRetiredOpportunitySettings(snap.data() as PersonalOperatingContext);
     }
     return null;
   },
@@ -67,7 +69,7 @@ export const firestoreRepository = {
   async saveUserContext(userId: string, context: PersonalOperatingContext): Promise<void> {
     if (!userId) return;
     const ref = doc(db, 'users', userId, 'settings', 'context');
-    await setDoc(ref, context, { merge: true });
+    await setDoc(ref, withoutRetiredOpportunitySettings(context), { merge: true });
   },
 
   // Projects
@@ -250,6 +252,24 @@ export const firestoreRepository = {
       return snap.data() as DailyPlan;
     }
     return null;
+  },
+
+  async getLatestPlanBefore(userId: string, date: string): Promise<DailyPlan | null> {
+    if (!userId) return null;
+    const snapshot = await getDocs(query(collection(db, 'users', userId, 'daily_plans'),
+      where('date', '<', date), orderBy('date', 'desc'), limit(1)));
+    return snapshot.docs[0]?.data() as DailyPlan || null;
+  },
+
+  /** Create today's plan only if no device has already saved one. */
+  async prepareDailyPlan(userId: string, candidate: DailyPlan): Promise<DailyPlan> {
+    const ref = doc(db, 'users', userId, 'daily_plans', candidate.date);
+    return runTransaction(db, async transaction => {
+      const existing = await transaction.get(ref);
+      if (existing.exists()) return existing.data() as DailyPlan;
+      transaction.set(ref, candidate);
+      return candidate;
+    });
   },
 
   async saveUserDailyPlan(userId: string, plan: DailyPlan): Promise<void> {

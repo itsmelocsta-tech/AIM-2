@@ -1,10 +1,11 @@
 import { VoiceTextarea, VoiceInput } from '../common/VoiceTextField';
 import { plainPlanLabel } from '../../utils/planLanguage';
+import { addCalendarDays, buildFuturePlans } from '../../services/futurePlanning';
+import { getDailyWisdom } from '../../services/dailyWisdom';
 import React, { useState } from 'react';
 import {
   Calendar,
   Sun,
-  Moon,
   CheckCircle2,
   Clock,
   Sparkles,
@@ -20,45 +21,52 @@ import {
   Flame,
   Target,
 } from 'lucide-react';
-import { DailyPlan, PriorityTask, TimeBlock, UserProfile, Goal } from '../../types';
-import { api } from '../../services/api';
+import { DailyPlan, PriorityTask, TimeBlock, UserProfile, Goal, AIMProject } from '../../types';
+import { api, PlanGenerationError } from '../../services/api';
+import { AuthenticationError } from '../../services/authenticatedFetch';
+import { buildPlanningContext, ensureNextAction } from '../../services/nextActionPlanner';
 import { driveService } from '../../services/driveService';
 import { ensureDetailedTaskGuidance } from '../../utils/taskGuidance';
-import { groundedEveningReflection, morningPlanContext, nextFinisherTask, reconcilePriorityTasks, reconcileTimeBlocks } from '../../services/finishingWorkflow';
+import { morningPlanContext, nextFinisherTask, reconcilePriorityTasks, reconcileTimeBlocks } from '../../services/finishingWorkflow';
 
 interface DailyPlannerProps {
   dailyPlan: DailyPlan;
   userProfile: UserProfile;
   goals: Goal[];
+  projects?: AIMProject[];
+  onSaveGeneratedPlan?: (plan: DailyPlan) => Promise<boolean>;
   onUpdatePlan: (plan: DailyPlan) => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onToast: (msg: string) => void;
 }
 
-type PlannerHorizon = 'today' | 'weekly' | 'monthly' | 'timeline';
+type PlannerHorizon = 'today' | 'tomorrow' | 'weekly' | 'monthly' | 'timeline';
 
 export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   dailyPlan,
   userProfile,
   goals,
+  projects = [],
+  onSaveGeneratedPlan,
   onUpdatePlan,
   onUpdateProfile,
   onToast,
 }) => {
   const [plannerHorizon, setPlannerHorizon] = useState<PlannerHorizon>('today');
-  const [activeMode, setActiveMode] = useState<'plan' | 'morning_align' | 'evening_review'>('plan');
+  const forecast = React.useMemo(() => buildFuturePlans(dailyPlan, goals, addCalendarDays(dailyPlan.date, 1), 30, projects), [dailyPlan, goals, projects]);
+  const [activeMode, setActiveMode] = useState<'plan' | 'morning_align'>('plan');
   const [energyLevel, setEnergyLevel] = useState(dailyPlan?.energyLevel ?? 8);
   const [availableHours, setAvailableHours] = useState(dailyPlan?.availableHours ?? 8);
   const [morningNotes, setMorningNotes] = useState('');
-  const [eveningNotes, setEveningNotes] = useState('');
   const [driftTrigger, setDriftTrigger] = useState(userProfile.finishingSystem?.driftTrigger || '');
-  const [protectiveRoutine, setProtectiveRoutine] = useState(userProfile.finishingSystem?.protectiveRoutine || '');
+  const protectiveRoutine = userProfile.finishingSystem?.protectiveRoutine || '';
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSyncingDrive, setIsSyncingDrive] = useState(false);
 
   // New task input
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const finisherTask = nextFinisherTask(dailyPlan);
+  const wisdom = getDailyWisdom(dailyPlan, goals);
 
   const saveFinishingSystem = () => {
     const finishingSystem = { driftTrigger: driftTrigger.trim(), protectiveRoutine: protectiveRoutine.trim() };
@@ -109,100 +117,91 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
     onToast('Priority task added to today’s plan.');
   };
 
-  // Run Morning check-inment with AIM AI
+  // Run morning planning. Preserve actual work even if the AI service is unavailable.
   const handleGenerateMorningPlan = async () => {
     setIsGenerating(true);
-    try {
-      const activeGoalTitles = goals.filter((g) => g.status === 'active').map((g) => g.title);
-      const planData = await api.generateDailyPlan({
-        type: 'morning',
-        energyLevel,
-        availableHours,
-        goals: activeGoalTitles,
-        dayNotes: morningPlanContext(morningNotes, driftTrigger, protectiveRoutine),
-      });
-
-      if (planData) {
-        const generatedTasks: PriorityTask[] = planData.source === 'fallback' ? [] :
-          (Array.isArray(planData.topThreePriorityTasks) ? planData.topThreePriorityTasks : [])
-            .filter((t: any) => typeof t?.task === 'string' && t.task.trim())
-            .map((t: any, idx: number) => ({
-            id: 'pt-' + idx + '-' + Date.now(),
-            task: t.task.trim(),
-            description: ensureDetailedTaskGuidance(t.task, t.description),
-            category: t.category || 'Business',
-            timeEstimate: t.timeEstimate || '60m',
-            impact: t.impact || 'High',
-            completed: false,
-          }));
-        const hasNewPlan = generatedTasks.length > 0;
-        const generatedBlocks: TimeBlock[] = hasNewPlan && Array.isArray(planData.timeBlocks) ? planData.timeBlocks
-          .filter((b: any) => typeof b?.title === 'string' && b.title.trim())
-          .map((b: any, idx: number) => ({
-            id: 'tb-' + idx + '-' + Date.now(),
-            time: b.time || '',
-            title: b.title.trim(),
-            details: ensureDetailedTaskGuidance(b.title, b.details),
-            completed: false,
-          })) : [];
-        const newPlan: DailyPlan = {
-          date: dailyPlan.date,
-          theme: hasNewPlan ? planData.theme || dailyPlan.theme : dailyPlan.theme,
-          energyLevel,
-          availableHours,
-          priorityTasks: reconcilePriorityTasks(dailyPlan.priorityTasks, generatedTasks),
-          timeBlocks: reconcileTimeBlocks(dailyPlan.timeBlocks, generatedBlocks),
-          mindsetReminder: hasNewPlan ? planData.mindsetReminder || dailyPlan.mindsetReminder : dailyPlan.mindsetReminder,
-          notes: morningNotes || dailyPlan.notes,
-          eveningReflection: dailyPlan.eveningReflection,
-        };
-
-        onUpdatePlan(newPlan);
-        saveFinishingSystem();
-        setActiveMode('plan');
-        onToast(planData.source === 'fallback'
-          ? 'AIM could not generate a new plan. Your existing tasks were kept; you can add one below.'
-          : hasNewPlan ? 'Today’s plan is ready. Start with one task you can finish.'
-            : 'No concrete task was generated. Add one priority below to begin.');
+    const context = { profile: userProfile, goals, projects };
+    const planning = buildPlanningContext(context);
+    const basePlan: DailyPlan = {
+      ...dailyPlan, energyLevel, availableHours,
+      notes: morningNotes.trim() || dailyPlan.notes,
+    };
+    // Never write optional undefined fields to Firestore.
+    if (basePlan.eveningReflection === undefined) delete basePlan.eveningReflection;
+    const finish = async (plan: DailyPlan, message: string) => {
+      saveFinishingSystem();
+      setActiveMode('plan');
+      if (onSaveGeneratedPlan) {
+        const synced = await onSaveGeneratedPlan(plan);
+        onToast(synced ? message : message + ' Kept on this device; cloud sync not confirmed.');
       } else {
-        onToast('AIM could not generate a plan. Add one priority below to begin.');
+        onUpdatePlan(plan);
+        onToast(message);
       }
-    } catch (e) {
-      onToast('Error generating morning plan');
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  // Run Evening Reflection with AIM AI
-  const handleGenerateEveningReview = async () => {
-    setIsGenerating(true);
+    };
+    const fallback = async () => {
+      const next = ensureNextAction(basePlan, context);
+      const hasAction = next.priorityTasks.some(t => !t.completed);
+      await finish(next, hasAction
+        ? 'AI is unavailable. Your next step is ready from your saved goals and tasks.'
+        : 'AI is unavailable. Your completed work is preserved; no new task was added.');
+    };
     try {
-      const completed = dailyPlan.priorityTasks.filter((task) => task.completed).map((task) => task.task);
-      const unfinished = dailyPlan.priorityTasks.filter((task) => !task.completed).map((task) => task.task);
-      const combinedNotes = `Confirmed completed tasks: ${JSON.stringify(completed)}. Unfinished tasks: ${JSON.stringify(unfinished)}. User reflection: ${eveningNotes.trim() || 'None provided'}. User's proposed repeatable setup: ${protectiveRoutine.trim() || 'None provided'}. Only treat confirmed completed tasks as wins.`;
-
-      const reviewData = await api.generateDailyPlan({
-        type: 'evening',
-        energyLevel,
-        availableHours,
-        goals: goals.map((g) => g.title),
-        dayNotes: combinedNotes,
-      });
-
-      if (reviewData) {
-        const updatedPlan: DailyPlan = {
-          ...dailyPlan,
-          eveningReflection: groundedEveningReflection(dailyPlan, eveningNotes, protectiveRoutine, reviewData),
-        };
-
-        onUpdatePlan(updatedPlan);
-        saveFinishingSystem();
-        setActiveMode('plan');
-        onToast('Your review and tomorrow’s setup were saved.');
+      if (availableHours === 0) {
+        await finish(basePlan, 'No new work planned. Your existing tasks are preserved.');
+        return;
       }
-    } catch (e) {
-      onToast('Error generating evening review');
+      let planData;
+      try {
+        planData = await api.generateDailyPlan({
+          type: 'morning', energyLevel, availableHours,
+          goals: planning.goals,
+          dayNotes: [morningPlanContext(morningNotes, driftTrigger, protectiveRoutine), planning.notes].filter(Boolean).join('\n'),
+        });
+      } catch (error) {
+        if (error instanceof AuthenticationError) {
+          onToast('Please sign in again to generate your plan.');
+          return;
+        }
+        if (error instanceof PlanGenerationError && error.status < 500 && error.status !== 429) {
+          onToast(error.status === 422 ? 'AIM could not safely process this request. Please revise your notes.' : 'AIM could not accept this request. Check your settings and try again.');
+          return;
+        }
+        await fallback();
+        return;
+      }
+      const generatedTasks: PriorityTask[] = planData?.source !== 'fallback' &&
+        Array.isArray(planData?.topThreePriorityTasks)
+        ? planData.topThreePriorityTasks
+          .filter((t: any) => typeof t?.task === 'string' && t.task.trim())
+          .map((t: any, idx: number) => ({
+            id: 'pt-' + idx + '-' + Date.now(), task: t.task.trim(),
+            description: ensureDetailedTaskGuidance(t.task, t.description),
+            category: t.category || 'Business', timeEstimate: t.timeEstimate || '60m',
+            impact: t.impact || 'High', completed: false,
+          })) : [];
+      if (!generatedTasks.length) {
+        await fallback();
+        return;
+      }
+      const generatedBlocks: TimeBlock[] = Array.isArray(planData.timeBlocks) ? planData.timeBlocks
+        .filter((b: any) => typeof b?.title === 'string' && b.title.trim())
+        .map((b: any, idx: number) => ({
+          id: 'tb-' + idx + '-' + Date.now(), time: b.time || '', title: b.title.trim(),
+          details: ensureDetailedTaskGuidance(b.title, b.details), completed: false,
+        })) : [];
+      const newPlan = ensureNextAction({
+        ...basePlan,
+        theme: planData.theme || dailyPlan.theme,
+        priorityTasks: reconcilePriorityTasks(dailyPlan.priorityTasks, generatedTasks),
+        timeBlocks: reconcileTimeBlocks(dailyPlan.timeBlocks, generatedBlocks),
+        mindsetReminder: planData.mindsetReminder || dailyPlan.mindsetReminder,
+      }, context);
+      await finish(newPlan, newPlan.priorityTasks.some(t => !t.completed)
+        ? 'Today’s plan is ready. Start with one task you can finish.'
+        : 'Your completed work is preserved. No new unfinished task was generated.');
+    } catch {
+      onToast('Your plan could not be saved. Please try again.');
     } finally {
       setIsGenerating(false);
     }
@@ -211,7 +210,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   // Sync Daily Plan to Google Drive
   const handleSyncToDrive = async () => {
     setIsSyncingDrive(true);
-    const content = `# AIM Daily Plan - ${dailyPlan.date}\n\n**Focus Theme:** ${plainPlanLabel(dailyPlan.theme)}\n**Energy Level:** ${dailyPlan.energyLevel}/10\n**A reminder for today:** "${dailyPlan.mindsetReminder}"\n\n## Top Priority Tasks\n${dailyPlan.priorityTasks
+    const content = `# AIM Daily Plan - ${dailyPlan.date}\n\n**Focus Theme:** ${plainPlanLabel(dailyPlan.theme)}\n**Energy Level:** ${dailyPlan.energyLevel}/10\n**A reminder for today:** ${wisdom.reflection} — ${wisdom.author}, ${wisdom.work} (paraphrased teaching)\n\n${wisdom.application}\n\n## Top Priority Tasks\n${dailyPlan.priorityTasks
       .map((t) => `- [${t.completed ? 'x' : ' '}] **${t.task}** (${t.category}, ${t.timeEstimate}, Impact: ${t.impact})`)
       .join('\n')}\n\n## Time Blocks\n${dailyPlan.timeBlocks
       .map((b) => `- [${b.completed ? 'x' : ' '}] **${b.time}** - ${b.title} (${b.details})`)
@@ -250,7 +249,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           <div className="flex items-center gap-2 mb-1">
             <Calendar className="w-5 h-5 text-indigo-400" />
             <h2 className="text-lg font-bold text-white tracking-tight">
-              Your daily plan
+              Today’s Plan
             </h2>
           </div>
           <p className="text-xs text-slate-400">
@@ -265,14 +264,6 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           >
             <Sun className="w-3.5 h-3.5 text-amber-400" />
             <span>Morning check-in</span>
-          </button>
-
-          <button
-            onClick={() => setActiveMode('evening_review')}
-            className="flex-1 sm:flex-none px-3.5 py-2 rounded-lg bg-indigo-950/80 hover:bg-indigo-900/80 text-indigo-300 border border-indigo-800/80 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-          >
-            <Moon className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Evening check-in</span>
           </button>
 
           <button
@@ -319,8 +310,10 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
               </label>
               <input
                 type="range"
-                min="2"
+                min="0"
                 max="14"
+                step="0.25"
+                aria-label="Available productive hours"
                 value={availableHours ?? 8}
                 onChange={(e) => setAvailableHours(Number(e.target.value))}
                 className="w-full accent-indigo-500"
@@ -375,147 +368,21 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
         </div>
       )}
 
-      {/* Evening check-in Modal / Drawer */}
-      {activeMode === 'evening_review' && (
-        <div className="bg-slate-900 border border-indigo-500/50 rounded-2xl p-6 shadow-2xl space-y-5 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2">
-              <Moon className="w-5 h-5 text-indigo-400" />
-              <h3 className="text-base font-bold text-white">Evening Reflection: "How was your day?"</h3>
-            </div>
-            <button onClick={() => setActiveMode('plan')} className="text-xs text-slate-400 hover:text-slate-200">
-              Close
-            </button>
-          </div>
-
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Missed something? That’s okay. We’ll look at what worked and make a plan for tomorrow.
-          </p>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              What went well? What was hard? What did you learn?
-            </label>
-            <VoiceTextarea
-              rows={4}
-              value={eveningNotes || ''}
-              onChange={(e) => setEveningNotes(e.target.value)}
-              placeholder="e.g. Sent all 15 pitches, followed up with 2 clients. Got tired around 2pm, should take a 15 min fresh air break. Feeling excited about tomorrow."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="architect-routine" className="block text-xs font-medium text-slate-300 mb-1">
-              What could make your next step easier? (optional)
-            </label>
-            <VoiceInput
-              id="architect-routine"
-              type="text"
-              value={protectiveRoutine}
-              onChange={(e) => setProtectiveRoutine(e.target.value)}
-              placeholder="e.g. Put my draft on the calendar at 9 and capture new ideas in one note"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          <div className="flex justify-end gap-3">
-            <button
-              onClick={() => setActiveMode('plan')}
-              className="px-4 py-2 rounded-lg bg-slate-800 text-xs font-medium text-slate-300 hover:bg-slate-700"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleGenerateEveningReview}
-              disabled={isGenerating}
-              className="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
-              <span>{isGenerating ? 'Analyzing & Recalculating...' : 'Complete Evening Reflection'}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Sub-Header: Horizon Switcher */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
-        <div className="flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
-          <button
-            onClick={() => setPlannerHorizon('today')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'today'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Today
+      <nav aria-label="Plan horizon" className="grid grid-cols-3 sm:grid-cols-5 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+        {(['today', 'tomorrow', 'weekly', 'monthly', 'timeline'] as const).map(horizon => (
+          <button key={horizon} type="button" aria-pressed={plannerHorizon === horizon} onClick={() => setPlannerHorizon(horizon)}
+            className={`min-w-0 px-2 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${plannerHorizon === horizon ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'}`}>
+            {horizon === 'today' ? 'Today' : horizon[0].toUpperCase() + horizon.slice(1)}
           </button>
-          <button
-            onClick={() => setPlannerHorizon('weekly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'weekly'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Weekly
-          </button>
-          <button
-            onClick={() => setPlannerHorizon('monthly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'monthly'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Monthly
-          </button>
-          <button
-            onClick={() => setPlannerHorizon('timeline')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'timeline'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Timeline
-          </button>
-        </div>
+        ))}
+      </nav>
 
-        <span className="text-xs text-slate-400 hidden sm:inline">
-          {plannerHorizon === 'today' && 'Your tasks and schedule'}
-          {plannerHorizon === 'weekly' && 'Your week ahead'}
-          {plannerHorizon === 'monthly' && 'Your goals for this month'}
-          {plannerHorizon === 'timeline' && 'How your plan has changed'}
-        </span>
-      </div>
-
-      {/* HORIZON VIEW: TODAY */}
+      {/* HORIZON VIEW: TODAY — priorities immediately after the horizon selector. */}
       {plannerHorizon === 'today' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-fadeIn">
-          {/* Left Column: Top 3 Priority Tasks (5 Cols) */}
-          <div className="lg:col-span-5 space-y-6">
-            <section aria-label="Notice distractions, finish a step, make it easier" className="bg-slate-900 border border-indigo-800/60 rounded-2xl p-5 space-y-3 shadow-md">
-              <h3 className="text-sm font-bold text-white">Notice, finish, make it easier</h3>
-              <p className="text-xs text-slate-300 leading-relaxed break-words">
-                <strong className="text-amber-300">What pulls you away:</strong>{' '}
-                {userProfile.finishingSystem?.driftTrigger || 'Use your morning check-in to name what pulls you away. You can always start again.'}
-              </p>
-              <p className="text-xs text-slate-300 leading-relaxed break-words">
-                <strong className="text-emerald-300">Finish one thing:</strong>{' '}
-                {finisherTask ? finisherTask.task : dailyPlan.priorityTasks.length
-                  ? `All ${completedTasksCount} priorities checked off. Take that win into Evening check-in.`
-                  : 'Add one concrete priority below, then check it off when it is actually done.'}
-              </p>
-              <p className="text-xs text-slate-300 leading-relaxed break-words">
-                <strong className="text-indigo-300">Make it easier:</strong>{' '}
-                {userProfile.finishingSystem?.protectiveRoutine || 'At your evening check-in, pick one thing that will make tomorrow easier.'}
-              </p>
-            </section>
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-5">
+        <div className="space-y-6 animate-fadeIn" data-testid="todays-plan-content">
+            <section aria-labelledby="today-priority-heading" className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-5">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <h3 id="today-priority-heading" className="text-base font-bold text-white flex items-center gap-2">
                   <Zap className="w-4 h-4 text-emerald-400" />
                   <span>Here’s what we’re doing today</span>
                 </h3>
@@ -594,191 +461,50 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                   Add
                 </button>
               </form>
-            </div>
-
-            {/* Mindset Anchor Card */}
-            <div className="bg-gradient-to-br from-indigo-950/60 to-slate-900 border border-indigo-900/40 rounded-2xl p-5 shadow-sm space-y-2">
-              <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">
-                A reminder for today
-              </span>
-              <p className="text-xs text-indigo-200 font-medium italic leading-relaxed">
-                "{dailyPlan.mindsetReminder}"
+            </section>
+            <section aria-labelledby="daily-wisdom-heading" className="bg-gradient-to-br from-indigo-950/60 to-slate-900 border border-indigo-900/40 rounded-2xl p-5 shadow-sm space-y-2">
+              <h3 id="daily-wisdom-heading" className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">A reminder for today</h3>
+              <p className="text-sm text-indigo-200 leading-relaxed">{wisdom.reflection}</p>
+              <p className="text-xs text-slate-300"><strong>{wisdom.author}</strong> · <a href={wisdom.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{wisdom.work}</a> · Paraphrased teaching</p>
+              <p className="text-xs text-indigo-200 leading-relaxed"><strong>Put it into practice:</strong> {wisdom.application}</p>
+            </section>
+            <section aria-label="Notice distractions, finish a step, make it easier" className="bg-slate-900 border border-indigo-800/60 rounded-2xl p-5 space-y-3 shadow-md">
+              <h3 className="text-sm font-bold text-white">Notice, finish, make it easier</h3>
+              <p className="text-xs text-slate-300 leading-relaxed break-words">
+                <strong className="text-amber-300">What pulls you away:</strong>{' '}
+                {userProfile.finishingSystem?.driftTrigger || 'Use your morning check-in to name what pulls you away. You can always start again.'}
               </p>
-            </div>
-
-            {/* Evening Reflection Summary (if completed) */}
-            {dailyPlan.eveningReflection && (
-              <div className="bg-slate-900 border border-emerald-900/50 rounded-2xl p-5 shadow-md space-y-3">
-                <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Evening check-in</span>
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  {dailyPlan.eveningReflection.summary}
-                </p>
-                {dailyPlan.eveningReflection.winsAcknowledged.length > 0 && (
-                  <div className="space-y-1 text-xs text-slate-300">
-                    <span className="font-semibold text-slate-400 block">Finished today:</span>
-                    {dailyPlan.eveningReflection.winsAcknowledged.map((win, i) => <div key={i} className="break-words">• {win}</div>)}
-                  </div>
-                )}
-                {dailyPlan.eveningReflection.userNotes && <p className="text-xs text-slate-300 break-words">Your notes: {dailyPlan.eveningReflection.userNotes}</p>}
-                {dailyPlan.eveningReflection.patternsIdentified.length > 0 && (
-                  <div className="space-y-1 text-xs text-slate-300">
-                    <span className="font-semibold text-slate-400 block">Patterns to consider:</span>
-                    {dailyPlan.eveningReflection.patternsIdentified.map((p, i) => <div key={i} className="text-indigo-300 text-[11px] break-words">• {p}</div>)}
-                  </div>
-                )}
-                {dailyPlan.eveningReflection.adjustmentsForTomorrow.length > 0 && (
-                  <div className="space-y-1 text-xs text-slate-300">
-                    <span className="font-semibold text-slate-400 block">Tomorrow’s setup:</span>
-                    {dailyPlan.eveningReflection.adjustmentsForTomorrow.map((item, i) => <div key={i} className="break-words">• {item}</div>)}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Right Column: Interactive Time Blocks (7 Cols) */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-indigo-400" />
-                  <span>Your schedule</span>
-                </h3>
-                <span className="text-xs text-slate-400">{dailyPlan.availableHours} Productive Hours</span>
-              </div>
-
-              <div className="space-y-3">
-                {dailyPlan.timeBlocks.map((block) => (
-                  <div
-                    key={block.id}
-                    onClick={() => handleToggleBlock(block.id)}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-4 ${
-                      block.completed
-                        ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
-                        : 'bg-slate-950 border-slate-800 hover:border-indigo-500/50'
-                    }`}
-                  >
-                    <div className="mt-0.5">
-                      <CheckCircle2
-                        className={`w-4 h-4 ${block.completed ? 'text-emerald-400' : 'text-slate-600'}`}
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                        <span className={`text-xs font-bold ${block.completed ? 'line-through text-slate-400' : 'text-white'}`}>
-                          {block.title}
-                        </span>
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 text-indigo-300 border border-slate-800 shrink-0">
-                          {block.time}
-                        </span>
-                      </div>
-                      {block.details && (
-                        <div className="mt-2 text-[11px] text-slate-300 leading-relaxed bg-slate-900/70 p-2.5 rounded-lg border border-slate-800 space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 block">
-                            What to do:
-                          </span>
-                          <div className="whitespace-pre-line text-slate-200">
-                            {block.details}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+              <p className="text-xs text-slate-300 leading-relaxed break-words">
+                <strong className="text-emerald-300">Finish one thing:</strong>{' '}
+                {finisherTask ? finisherTask.task : dailyPlan.priorityTasks.length
+                  ? `All ${completedTasksCount} priorities checked off. Take that win with you.`
+                  : 'Add one concrete priority above, then check it off when it is actually done.'}
+              </p>
+              <p className="text-xs text-slate-300 leading-relaxed break-words">
+                <strong className="text-indigo-300">Make it easier:</strong>{' '}
+                {userProfile.finishingSystem?.protectiveRoutine || 'Pick one thing that will make tomorrow’s first step easier.'}
+              </p>
+            </section>
         </div>
       )}
 
-      {/* HORIZON VIEW: WEEKLY */}
-      {plannerHorizon === 'weekly' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-6 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-indigo-400" />
-              <span>Your plan for this week</span>
-            </h3>
-            <span className="text-xs text-indigo-300 font-mono">Week Active</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, idx) => {
-              const isToday = idx === 0;
-              return (
-                <div
-                  key={day}
-                  className={`p-4 rounded-xl border flex flex-col justify-between min-h-[140px] ${
-                    isToday
-                      ? 'bg-indigo-950/40 border-indigo-500/60 shadow-md'
-                      : 'bg-slate-950 border-slate-800/80'
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className={`text-xs font-bold ${isToday ? 'text-indigo-300' : 'text-slate-400'}`}>
-                        {day}
-                      </span>
-                      {isToday && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold">
-                          Today
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-300 font-medium">
-                      {isToday
-                        ? dailyPlan.priorityTasks[0]?.task || 'Core Priority Sprint'
-                        : `Part ${idx + 1}`}
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-900 flex items-center justify-between text-[10px] text-slate-500">
-                    <span>{isToday ? `${dailyPlan.availableHours}h focus` : '6-8h focus'}</span>
-                    <span className="text-emerald-400 font-semibold">{isToday ? 'Active' : 'Queued'}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* HORIZON VIEW: MONTHLY */}
-      {plannerHorizon === 'monthly' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-6 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Target className="w-4 h-4 text-emerald-400" />
-              <span>Your goals for this month</span>
-            </h3>
-            <span className="text-xs text-slate-400">{goals.length} Active Target Goals</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {goals.map((g, idx) => (
-              <div key={g.id || idx} className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white">{g.title}</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 text-indigo-300 border border-slate-800">
-                    {g.category}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 italic">"{g.why}"</p>
-                <div className="space-y-1.5 pt-2 border-t border-slate-900">
-                  {(Array.isArray(g.milestones) ? g.milestones : []).map((m, mIdx) => (
-                    <div key={mIdx} className="text-[11px] text-slate-300 flex items-center gap-2">
-                      <CheckSquare className="w-3.5 h-3.5 text-slate-600" />
-                      <span>{m}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+      {(plannerHorizon === 'tomorrow' || plannerHorizon === 'weekly' || plannerHorizon === 'monthly') && (
+        <section aria-label="Upcoming plan" className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4 animate-fadeIn">
+          <h3 className="text-base font-bold text-white">{plannerHorizon === 'tomorrow' ? "Tomorrow's plan" : plannerHorizon === 'weekly' ? 'Your next 7 days' : 'Your next 30 days'}</h3>
+          <p className="text-xs text-slate-400">Suggested from your saved goals and unfinished work. AIM adjusts this outlook as you make progress.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {forecast.slice(0, plannerHorizon === 'tomorrow' ? 1 : plannerHorizon === 'weekly' ? 7 : 30).map(day => (
+              <article key={day.date} data-testid="forecast-day" className="min-w-0 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+                <h4 className="text-sm font-semibold text-white"><time dateTime={day.date}>{new Date(day.date + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</time></h4>
+                {day.priorityTasks.length ? <ul className="space-y-2">{day.priorityTasks.map(task => (
+                  <li key={task.id} className="break-words text-sm text-slate-200 border-t border-slate-800 pt-2">
+                    <div className="font-medium">{task.task}</div><span className="text-xs text-slate-400">{task.timeEstimate}</span>
+                    {task.description && <p className="text-xs text-slate-400 whitespace-pre-line mt-1">{task.description}</p>}
+                  </li>))}</ul> : <p className="text-xs text-slate-400">{day.availableHours === 0 ? 'No available focus time.' : 'No additional saved work is ready to plan for this date.'}</p>}
+              </article>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
       {/* HORIZON VIEW: TIMELINE */}
@@ -814,6 +540,22 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
               </div>
             </div>
           </div>
+          {dailyPlan.timeBlocks.length > 0 && (
+            <div className="space-y-3 border-t border-slate-800 pt-4" aria-label="Planned time blocks">
+              {dailyPlan.timeBlocks.map(block => (
+                <button key={block.id} type="button" role="checkbox" aria-checked={block.completed}
+                  onClick={() => handleToggleBlock(block.id)}
+                  className="w-full text-left p-3 rounded-xl border border-slate-800 bg-slate-950 flex items-start gap-3">
+                  <CheckCircle2 className={`w-4 h-4 shrink-0 mt-1 ${block.completed ? 'text-emerald-400' : 'text-slate-500'}`} />
+                  <span className="min-w-0 flex-1 text-xs space-y-1">
+                    <span className="block font-mono text-indigo-300">{block.time}</span>
+                    <span className={`block font-semibold text-white ${block.completed ? 'line-through' : ''}`}>{block.title}</span>
+                    <span className="block text-slate-300 whitespace-pre-line">{block.details}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

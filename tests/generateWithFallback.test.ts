@@ -41,3 +41,23 @@ it('honors an explicit model override and moves on when that model is unavailabl
   await generateWithFallback({ models: { generateContent } } as any, { contents: 'Fictional goal' });
   expect(generateContent.mock.calls.map(([request]) => request.model)).toEqual(['owner-selected-model', 'gemini-3.8-flash']);
 });
+
+
+it('tries a configured fallback when nonempty structured output is unusable', async () => {
+  const generateContent = vi.fn()
+    .mockResolvedValueOnce({ text: '{"wrong":true}' })
+    .mockResolvedValueOnce({ text: '{"ready":true}' });
+  const acceptsText = (text: string) => JSON.parse(text).ready === true;
+  const result = await generateWithFallback({ models: { generateContent } } as any, {
+    contents: 'Fictional plan', config: { responseMimeType: 'application/json' }, acceptsText,
+  });
+  expect(result.text).toContain('ready');
+  expect(generateContent).toHaveBeenCalledTimes(2);
+});
+it('never accepts a plan after all structured responses fail validation', async () => {
+  const generateContent = vi.fn().mockResolvedValue({ text: '{}' });
+  await expect(generateWithFallback({ models: { generateContent } } as any, {
+    contents: 'Fictional plan', acceptsText: () => false,
+  })).rejects.toThrow('temporarily unavailable');
+  expect(generateContent).toHaveBeenCalledTimes(3);
+});
