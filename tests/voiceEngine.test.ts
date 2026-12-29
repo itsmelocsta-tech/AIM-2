@@ -192,3 +192,96 @@ it('keeps intentional repeated words inside one phrase and replaces shrinking in
     expect(result).toHaveBeenLastCalledWith('I said no no');
   } finally { engine.stopListening(); }
 });
+
+it('recovers a mic that starts but never transcribes by switching to single-phrase recognition', async () => {
+  vi.useFakeTimers();
+  const instances: any[] = [];
+  vi.stubGlobal('window', { SpeechRecognition: class {
+    onstart: any; onend: any; onresult: any; onerror: any; continuous = true;
+    start = vi.fn(() => this.onstart?.()); stop = vi.fn(() => this.onend?.());
+    constructor() { instances.push(this); }
+  } });
+  const engine = new VoiceEngine(), result = vi.fn(), state = vi.fn(), error = vi.fn();
+  try {
+    engine.startListening(result, state, error);
+    expect(instances[0].continuous).toBe(true);
+    expect(engine.getIsListening()).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_250);
+    expect(instances).toHaveLength(2);
+    expect(instances[0].stop).toHaveBeenCalledOnce();
+    expect(instances[1].continuous).toBe(false);
+    const utterance = Object.assign([{ transcript: 'Finish the proposal' }], { isFinal: true });
+    instances[0].onresult({ results: [utterance] }); // stale original provider
+    expect(result).not.toHaveBeenCalled();
+    instances[1].onresult({ results: [utterance] });
+    expect(result).toHaveBeenCalledWith('Finish the proposal');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(error).not.toHaveBeenCalled();
+    expect(state).toHaveBeenLastCalledWith(true);
+  } finally { engine.stopListening(); vi.useRealTimers(); }
+});
+it('bounds repeated empty recognizer ends and stops with a useful message instead of a stuck mic', async () => {
+  vi.useFakeTimers();
+  const instances: any[] = [];
+  vi.stubGlobal('window', { SpeechRecognition: class {
+    onend: any; onstart: any; onerror: any;
+    start = vi.fn(() => this.onstart?.()); stop = vi.fn();
+    constructor() { instances.push(this); }
+  } });
+  const engine = new VoiceEngine(), result = vi.fn(), state = vi.fn(), error = vi.fn();
+  try {
+    engine.startListening(result, state, error);
+    for (let i = 0; i < 4; i++) {
+      instances.at(-1).onend();
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(instances).toHaveLength(2);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('No speech was transcribed'));
+    expect(state).toHaveBeenLastCalledWith(false);
+    expect(engine.getIsListening()).toBe(false);
+    const starts = instances.map(r => r.start.mock.calls.length);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(instances.map(r => r.start.mock.calls.length)).toEqual(starts);
+    expect(result).not.toHaveBeenCalled();
+  } finally { engine.stopListening(); vi.useRealTimers(); }
+});
+it('cancels the silent-mic recovery when the user stops before hearing any text', async () => {
+  vi.useFakeTimers();
+  const instances: any[] = [];
+  vi.stubGlobal('window', { SpeechRecognition: class {
+    onstart: any; onresult: any; start = vi.fn(); stop = vi.fn();
+    constructor() { instances.push(this); }
+  } });
+  const engine = new VoiceEngine(), result = vi.fn(), state = vi.fn(), error = vi.fn();
+  try {
+    engine.startListening(result, state, error);
+    expect(engine.getIsListening()).toBe(true);
+    engine.stopListening();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(instances).toHaveLength(1);
+    expect(error).not.toHaveBeenCalled();
+    expect(state).toHaveBeenLastCalledWith(false);
+    engine.startListening(result, state, error);
+    expect(instances).toHaveLength(2);
+    instances[0].onresult({ results: [[{ transcript: 'stale old attempt' }]] });
+    expect(result).not.toHaveBeenCalled();
+    instances[1].onresult({ results: [[{ transcript: 'new attempt' }]] });
+    expect(result).toHaveBeenLastCalledWith('new attempt');
+  } finally { engine.stopListening(); vi.useRealTimers(); }
+});
+
+it('starts Safari/iOS in single-phrase mode and delivers the recognized draft', () => {
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari/604.1', maxTouchPoints: 5 });
+  const instances: any[] = [];
+  vi.stubGlobal('window', { SpeechRecognition: class {
+    continuous = true; onresult: any; start = vi.fn(); stop = vi.fn();
+    constructor() { instances.push(this); }
+  } });
+  const engine = new VoiceEngine(), result = vi.fn();
+  try {
+    engine.startListening(result);
+    expect(instances[0].continuous).toBe(false);
+    instances[0].onresult({ results: [[{ transcript: 'Safari speech' }]] });
+    expect(result).toHaveBeenLastCalledWith('Safari speech');
+  } finally { engine.stopListening(); }
+});

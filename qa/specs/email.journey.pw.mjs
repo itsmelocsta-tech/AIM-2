@@ -217,8 +217,9 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       // It does not establish physical audio capture or native permission UI.
       await page.evaluate(() => {
         window.SpeechRecognition = class {
-          constructor() { window.captureRecognizer = this; }
-          start() { this.onstart?.(); }
+          constructor() { window.captureRecognizer = this; (window.captureRecognizers ||= []).push(this); }
+          starts = 0;
+          start() { this.starts++; this.onstart?.(); }
           stop() { this.onend?.(); }
         };
       });
@@ -226,6 +227,12 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       const capture = page.locator('form').filter({ has: page.getByPlaceholder('Capture any thought, framework, script, or idea...') });
       const draft = capture.locator('textarea');
       await capture.getByRole('button', { name: /Speak into Capture/ }).click();
+      // Reproduce the reported mic-on/no-text case on the deployed component.
+      // Two empty recognizer sessions trigger the compatibility mode.
+      await page.evaluate(() => { window.captureRecognizer.onend?.(); });
+      await page.waitForFunction(() => window.captureRecognizers.at(-1).starts >= 2);
+      await page.evaluate(() => { window.captureRecognizer.onend?.(); });
+      await expect.poll(() => page.evaluate(() => window.captureRecognizer.continuous === false && window.captureRecognizer.starts === 1)).toBe(true);
       await page.evaluate(() => {
         const result = [{ transcript: 'Fictional QA note: send the illustration draft.' }]; result.isFinal = true;
         window.captureRecognizer.onresult({ results: [result] });
@@ -247,7 +254,7 @@ test('real Basic email account completes onboarding, persistence, opportunities 
         return records.docs.some(record => record.data().content === 'Fictional QA voice draft reviewed before saving.');
       }, { timeout: 20000 }).toBe(true);
       await page.setViewportSize({ width: 390, height: 844 });
-      note('Deployed Quick Capture simulated dictation, manual review, Firebase save and phone/desktop microphone bounds');
+      note('Deployed Quick Capture simulated silent mic recovery, dictation, manual review, Firebase save and phone/desktop microphone bounds');
     });
 
     await test.step('Save a personal opportunity target and reload without the local cache', async () => {

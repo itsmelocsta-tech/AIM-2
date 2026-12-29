@@ -64,6 +64,22 @@ let preferLocalDictation = false;
 const DICTATION_LANGUAGE = 'en-US';
 const localDictationOptions = { langs: [DICTATION_LANGUAGE], processLocally: true };
 const recognitionServiceErrors = new Set(['service-not-allowed', 'language-not-supported', 'network']);
+const recognitionStartTimeout = 20_000;
+const firstTranscriptTimeout = 10_000;
+function noTranscriptHelp() {
+  const recovery = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
+    ? 'Click the text field and press Windows + H to dictate, or type.'
+    : 'Use your keyboard’s microphone to dictate, or type.';
+  return 'No speech was transcribed. Check your microphone and try again. ' + recovery;
+}
+function needsSinglePhraseDictation() {
+  if (typeof navigator === 'undefined') return false;
+  const agent = navigator.userAgent;
+  // Safari (including iPadOS desktop UA) can deliver no interim words in continuous mode.
+  return /iPhone|iPad|iPod/i.test(agent) ||
+    (/Macintosh/i.test(agent) && navigator.maxTouchPoints > 1) ||
+    (/Safari/i.test(agent) && !/Chrome|Chromium|Edg|OPR|Android/i.test(agent));
+}
 function dictationServiceHelp() {
   return typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
     ? 'The browser speech service is unavailable. Click a text field and press Windows + H to dictate, or type.'
@@ -146,42 +162,115 @@ export class VoiceEngine {
   private attempt = 0;
   private localTried = false;
   private recovering = false;
+  private recognitionWatchdog: ReturnType<typeof setTimeout> | null = null;
+  private singlePhraseTried = false;
+  private emptyEnds = 0;
+  private receivedTranscript = false;
 
-  private createRecognizer(local: boolean) {
+  private clearRecognitionWatchdog() {
+    if (this.recognitionWatchdog !== null) clearTimeout(this.recognitionWatchdog);
+    this.recognitionWatchdog = null;
+  }
+
+  private watchRecognition(delay: number, onTimeout: () => void) {
+    this.clearRecognitionWatchdog();
+    const attempt = this.attempt;
+    this.recognitionWatchdog = setTimeout(() => {
+      this.recognitionWatchdog = null;
+      if (this.keepListening && microphoneOwner === this && this.attempt === attempt) onTimeout();
+    }, delay);
+  }
+
+  private beginRecognition(recognition: any) {
+    // Some browser engines never emit either a start, result or error. Do not
+    // leave the mic lit indefinitely and never send the audio to a new service.
+    if (!this.receivedTranscript) this.watchRecognition(recognitionStartTimeout, () => this.recoverEmptyRecognition());
+    try { recognition.start(); }
+    catch { this.finishRecognitionError('The browser could not start your microphone. Check the site microphone permission or try again.'); }
+  }
+
+  private retireRecognizer(recognition: any) {
+    try {
+      if (typeof recognition?.abort === 'function') recognition.abort();
+      else recognition?.stop();
+    } catch { /* It may already have ended. */ }
+  }
+
+  private recoverEmptyRecognition() {
+    if (!this.keepListening || this.recovering || this.receivedTranscript) return;
+    this.clearRecognitionWatchdog();
+    clearTimeout(this.recognitionRestartTimer ?? undefined);
+    if (!this.singlePhraseTried && !this.localTried) {
+      this.singlePhraseTried = true;
+      const previous = this.recognition;
+      const alternative = this.createRecognizer(false, false);
+      if (alternative) {
+        this.recognition = alternative; // Invalidate late callbacks before stopping the old stream.
+        this.emptyEnds = 0;
+        this.retireRecognizer(previous);
+        this.recognitionRestartTimer = setTimeout(() => {
+          if (this.keepListening && this.recognition === alternative && microphoneOwner === this) this.beginRecognition(alternative);
+        }, 250);
+        return;
+      }
+    }
+    // Use the existing on-device Web Speech path only when available. Explicit
+    // mic denial never enters this path. No recorder, uploads or paid service.
+    if (!this.localTried) void this.tryLocalRecognition(false, noTranscriptHelp());
+    else this.finishRecognitionError(noTranscriptHelp());
+  }
+
+  private createRecognizer(local: boolean, continuous = !needsSinglePhraseDictation()) {
     if (!this.recognitionClass) return null;
     let recognition: any;
     try {
       recognition = new this.recognitionClass();
       if (local) recognition.processLocally = true;
-      recognition.continuous = true;
+      recognition.continuous = continuous;
       recognition.interimResults = true;
       recognition.lang = DICTATION_LANGUAGE;
     } catch {
       return null;
     }
-    const isCurrent = () => this.keepListening && this.recognition === recognition;
-    recognition.onstart = () => { if (isCurrent()) this.setVoiceState('listening'); };
+    const isCurrent = () => this.keepListening && microphoneOwner === this && this.recognition === recognition;
+    recognition.onstart = () => {
+      if (!isCurrent() || this.recovering) return;
+      this.setVoiceState('listening');
+      if (!this.receivedTranscript) this.watchRecognition(firstTranscriptTimeout, () => this.recoverEmptyRecognition());
+    };
     recognition.onresult = (event: any) => {
       if (!isCurrent() || this.recovering) return;
       // Results are a snapshot. Merge overlapping hypotheses from Android.
       let sessionText = '';
-      for (let i = 0; i < event.results.length; i++) {
-        sessionText = this.appendRecognitionText(sessionText, event.results[i][0]?.transcript || '');
+      for (let i = 0; i < (event.results?.length ?? 0); i++) {
+        sessionText = this.appendRecognitionText(sessionText, event.results[i]?.[0]?.transcript || '');
       }
       this.currentRecognitionSessionText = sessionText;
       const transcript = this.appendRecognitionText(this.recognitionFinalText, sessionText);
+      if (sessionText) {
+        this.receivedTranscript = true;
+        this.emptyEnds = 0;
+        this.clearRecognitionWatchdog();
+      }
       if (transcript) this.onResultCallback?.(transcript);
       this.setVoiceState('listening');
     };
     recognition.onend = () => {
       if (!isCurrent() || this.recovering) return;
+      this.clearRecognitionWatchdog();
+      if (!this.receivedTranscript && ++this.emptyEnds >= 2) {
+        this.recoverEmptyRecognition();
+        return;
+      }
       this.preserveRecognitionText();
       clearTimeout(this.recognitionRestartTimer ?? undefined);
       this.recognitionRestartTimer = setTimeout(() => {
         if (!isCurrent() || this.recovering) return;
-        try { recognition.start(); }
-        catch { this.finishRecognitionError('Microphone stopped. Tap the microphone to try again.'); }
+        this.beginRecognition(recognition);
       }, 250);
+    };
+    recognition.onnomatch = () => {
+      if (isCurrent() && !this.recovering && !this.receivedTranscript) this.recoverEmptyRecognition();
     };
     recognition.onerror = (event: { error: string }) => {
       if (!isCurrent() || this.recovering) return;
@@ -196,8 +285,13 @@ export class VoiceEngine {
         preferLocalDictation = false;
         this.finishRecognitionError(dictationServiceHelp());
         this.recognition = this.createRecognizer(false);
+      } else if (error === 'no-speech') {
+        if (!this.receivedTranscript) this.recoverEmptyRecognition();
+        // A pause after real text is handled by onend and keeps the draft.
       } else if (error === 'aborted') {
         this.finishRecognitionError('The browser stopped dictation. Tap the microphone to try again.');
+      } else {
+        this.finishRecognitionError(noTranscriptHelp());
       }
     };
     return recognition;
@@ -216,16 +310,20 @@ export class VoiceEngine {
     this.setVoiceState('error');
   }
 
-  private async tryLocalRecognition(allowInstall: boolean) {
+  private async tryLocalRecognition(allowInstall: boolean, unavailableMessage = dictationServiceHelp()) {
     const api = this.recognitionClass;
     if (this.localTried || typeof api?.available !== 'function' ||
       !this.recognition || !('processLocally' in this.recognition)) {
       preferLocalDictation = false;
-      this.finishRecognitionError(dictationServiceHelp());
+      this.finishRecognitionError(unavailableMessage);
       return;
     }
     this.localTried = true;
     this.recovering = true;
+    this.retireRecognizer(this.recognition);
+    this.clearRecognitionWatchdog();
+    clearTimeout(this.recognitionRestartTimer ?? undefined);
+    this.watchRecognition(recognitionStartTimeout, () => this.finishRecognitionError(unavailableMessage));
     const attempt = this.attempt;
     const current = () => this.keepListening && this.attempt === attempt && microphoneOwner === this;
     let status: string;
@@ -238,6 +336,7 @@ export class VoiceEngine {
         this.finishRecognitionError('The browser speech service is unavailable. Tap the mic again to set up on-device English dictation.');
         return;
       }
+      this.watchRecognition(60_000, () => this.finishRecognitionError('On-device dictation setup did not finish. Try again or use your keyboard’s microphone.'));
       let installed = false;
       try { installed = await api.install(localDictationOptions); }
       catch { /* The browser may block the language download. */ }
@@ -248,25 +347,22 @@ export class VoiceEngine {
     }
     if (status !== 'available') {
       preferLocalDictation = false;
-      this.finishRecognitionError(dictationServiceHelp());
+      this.finishRecognitionError(unavailableMessage);
       return;
     }
     this.preserveRecognitionText();
-    const previous = this.recognition;
-    const localRecognizer = this.createRecognizer(true);
+    const localRecognizer = this.createRecognizer(true, false);
     if (!localRecognizer) {
       preferLocalDictation = false;
-      this.finishRecognitionError(dictationServiceHelp());
+      this.finishRecognitionError(unavailableMessage);
       return;
     }
     this.recognition = localRecognizer;
-    try { previous.abort?.(); } catch { /* It may have already ended. */ }
     this.recovering = false;
     preferLocalDictation = true;
-    try { localRecognizer.start(); }
-    catch {
-      this.finishRecognitionError('On-device dictation is ready. Tap the mic again, or use your keyboard to dictate.');
-    }
+    this.emptyEnds = 0;
+    this.clearRecognitionWatchdog();
+    this.beginRecognition(localRecognizer);
   }
 
   // Android may replay the previous phrase when speech recognition restarts.
@@ -844,8 +940,15 @@ export class VoiceEngine {
       onStateChange?.(false);
       return true; // The setup error has already been shown; don't replace it with a generic error.
     }
-    if (!this.recognition) return false;
+    // A reused singleton can still receive events from the prior attempt.
+    // Replace it on subsequent taps (and if a native adapter was installed).
+    const currentClass = typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
     if (microphoneOwner) microphoneOwner.stopListening();
+    if (this.attempt || this.recognitionClass !== currentClass || !this.recognition) {
+      this.recognitionClass = currentClass;
+      this.recognition = this.createRecognizer(false);
+    }
+    if (!this.recognition) return false;
     microphoneOwner = this;
     this.onRecognitionError = onError || null;
     this.onResultCallback = onResult;
@@ -856,6 +959,10 @@ export class VoiceEngine {
     this.attempt++;
     this.localTried = false;
     this.recovering = false;
+    this.singlePhraseTried = needsSinglePhraseDictation();
+    this.emptyEnds = 0;
+    this.receivedTranscript = false;
+    this.clearRecognitionWatchdog();
     if (this.recognitionRestartTimer) clearTimeout(this.recognitionRestartTimer);
 
     try {
@@ -867,7 +974,7 @@ export class VoiceEngine {
       } else {
         // Mark active before invoking a browser which may report an immediate failure.
         onStateChange?.(true);
-        this.recognition.start();
+        this.beginRecognition(this.recognition);
       }
       return true;
     } catch {
@@ -883,6 +990,7 @@ export class VoiceEngine {
     this.recovering = false;
     if (this.recognitionRestartTimer) clearTimeout(this.recognitionRestartTimer);
     this.recognitionRestartTimer = null;
+    this.clearRecognitionWatchdog();
     if (this.recognition) {
       try {
         this.recognition.stop();
@@ -895,7 +1003,7 @@ export class VoiceEngine {
   }
 
   public getIsListening(): boolean {
-    return this.voiceState === 'listening' || this.voiceState === 'transcribing';
+    return this.keepListening;
   }
 
   /**

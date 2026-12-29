@@ -19,3 +19,10 @@ Design reference: https://www.figma.com/design/bkpDV0yonvzZeuaK4Q4v5G?node-id=12
 If the browser's online recognizer fails, AIM checks for on-device US English recognition. If the browser already has the language pack, dictation continues on-device and keeps the visible draft. If setup is available, a separate microphone tap requests the browser's language pack; no pack downloads on an automatic retry. An explicit microphone denial never bypasses permission. This change adds no recording or transcription endpoint and leaves natural voice playback unchanged.
 
 For embedded Chromium pages, AIM checks whether the parent page explicitly blocks the microphone. If it does, AIM explains that it needs to be opened directly in the browser; AIM does not request an audio stream or override the host page's policy.
+
+
+## Silent microphone recovery (2026-12-29)
+
+An active microphone is not proof that its speech service is returning transcripts. If recognition never starts or returns no words, AIM tries single-phrase recognition (Safari/iOS starts in single-phrase mode); after repeated empty ends or a bounded wait, it tries already-installed on-device recognition when the browser supports it. The same editable field receives the replacement recognizer’s words. If no option yields speech, AIM stops capture and explains how to retry or use keyboard dictation without deleting the typed draft. The browser’s existing permission decisions still apply, and an explicit denial never triggers another provider. Stopping, changing fields or signing out cancels pending recovery and rejects old callbacks. No audio recording, new permission, new paid provider or server transcription endpoint is added.
+
+Regression coverage: simulated zero-result microphone, repeated empty sessions, recovery to single-phrase and on-device modes, preserved drafts, stale callback rejection and actual deployed Quick Capture save. Physical microphone and OS/browser speech provider availability still require a device test; a simulated passing test does not prove live audio recognition.
