@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
@@ -11,7 +12,8 @@ import {
   signInAnonymously,
 } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { resolveFirebaseTarget } from '../../config/firebaseTarget';
+const firebaseConfig = resolveFirebaseTarget({ VITE_AIM_FIREBASE_ENVIRONMENT: import.meta.env.VITE_AIM_FIREBASE_ENVIRONMENT, VITE_AIM_FIREBASE_CONFIG: import.meta.env.VITE_AIM_FIREBASE_CONFIG });
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);

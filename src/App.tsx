@@ -56,7 +56,8 @@ import { useAuth } from './context/AuthContext';
 import { firestoreRepository } from './services/repositories/firestoreRepository';
 import { scheduleRepository } from './services/repositories/scheduleRepository';
 import { AuthModal } from './components/auth/AuthModal';
-import { getTodayDateString } from './utils/dateTimeUtils';
+import { getTodayDateString, getEffectiveTimeZone } from './utils/dateTimeUtils';
+import { applyMilestoneProgress, buildFuturePlans, localMorningSlot } from './services/futurePlanning';
 import { voiceEngine } from './services/voiceService';
 import { ReportAiResponse } from './components/common/ReportAiResponse';
 
@@ -86,6 +87,7 @@ export default function App() {
   const [memories, setMemories] = useState<MemoryItem[]>(() => storageService.getMemories());
   const [goals, setGoals] = useState<Goal[]>(() => storageService.getGoals());
   const [dailyPlan, setDailyPlan] = useState<DailyPlan>(() => storageService.getDailyPlan());
+  const [preparedDate, setPreparedDate] = useState<string | null>(null);
   const [wellnessLogs, setWellnessLogs] = useState<WellnessLog[]>(() => storageService.getWellnessLogs());
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => storageService.getChatMessages());
   const [lifeUpdates, setLifeUpdates] = useState<LifeUpdate[]>(() => storageService.getLifeUpdates());
@@ -101,6 +103,7 @@ export default function App() {
     let isCancelled = false;
     async function loadUserData() {
       setLoadedUserId(null);
+      setPreparedDate(null);
       setLoadError(false);
       if (!user) { setEntitlement(DEFAULT_ENTITLEMENT); return; }
       try {
@@ -168,10 +171,28 @@ export default function App() {
         setMemories(remoteMemories || []);
         setWellnessLogs(remoteWellness || []);
         setLifeUpdates(remoteLifeUpdates || []);
-        setDailyPlan(remotePlan || { ...DEFAULT_DAILY_PLAN, date: today });
-        if (remotePlan) {
+        let plan = remotePlan;
+        if (!plan && remoteProfile?.onboardingCompleted) {
           try {
-            scheduleRepository.syncDayFromPlan(user.uid, remotePlan, remoteProfile?.timeZone);
+            const source = await firestoreRepository.getLatestPlanBefore(user.uid, today) || DEFAULT_DAILY_PLAN;
+            const candidate = buildFuturePlans(source, remoteGoals || [], today, 1)[0];
+            plan = candidate;
+            if (localMorningSlot(new Date(), getEffectiveTimeZone(remoteProfile.timeZone)).due) {
+              plan = await firestoreRepository.prepareDailyPlan(user.uid, candidate);
+              if (isCancelled) return;
+              setPreparedDate(today);
+            }
+          } catch {
+            // The rest of the account remains usable if preparation fails.
+            console.warn('AIM will retry morning preparation when available.');
+          }
+        }
+        if (isCancelled) return;
+        if (remotePlan) setPreparedDate(today);
+        setDailyPlan(plan || { ...DEFAULT_DAILY_PLAN, date: today });
+        if (plan) {
+          try {
+            scheduleRepository.syncDayFromPlan(user.uid, plan, remoteProfile?.timeZone);
           } catch (error) {
             console.warn('[App] Could not rebuild the coach schedule from this plan:', error);
           }
@@ -299,7 +320,10 @@ export default function App() {
   };
 
   const handleUpdateDailyPlan = (plan: DailyPlan) => {
+    const updatedGoals = applyMilestoneProgress(goals, dailyPlan, plan);
+    if (updatedGoals !== goals) handleUpdateGoals(updatedGoals);
     setDailyPlan(plan);
+    setPreparedDate(plan.date);
     storageService.saveDailyPlan(plan);
     if (user?.uid) {
       firestoreRepository.saveUserDailyPlan(user.uid, plan).catch(console.warn);
@@ -369,6 +393,7 @@ export default function App() {
     setGoals(data.goals);
     storageService.saveGoals(data.goals);
     setDailyPlan(data.plan);
+    setPreparedDate(data.plan.date);
     storageService.saveDailyPlan(data.plan);
     const updatedMemories = [data.memory, ...memories];
     setMemories(updatedMemories);
@@ -472,6 +497,46 @@ export default function App() {
     ? userProfile.firstRunGuideStep
     : undefined;
   const currentTab = guideStep === 'planner' ? 'planner' : guideStep === 'check-in' ? 'check-in' : guideStep === 'intro' ? 'home' : activeTab;
+
+  // Local 5 AM preparation and catch-up after a suspended mobile browser resumes.
+  // Never replace a saved day, and never start additional model calls automatically.
+  useEffect(() => {
+    if (!user?.uid || !isReady || !userProfile.onboardingCompleted) return;
+    let cancelled = false;
+    let busy = false;
+    let lastAttempt = 0;
+    const uid = user.uid;
+    const tick = async () => {
+      const now = new Date();
+      const slot = localMorningSlot(now, getEffectiveTimeZone(userProfile.timeZone));
+      if (!slot.due || preparedDate === slot.localDate || busy || now.getTime() - lastAttempt < 60_000) return;
+      busy = true;
+      lastAttempt = now.getTime();
+      try {
+        // Read cloud state rather than assuming the active browser is the only device.
+        const existing = await firestoreRepository.getUserDailyPlan(uid, slot.localDate);
+        if (cancelled) return;
+        const source = existing || (await firestoreRepository.getLatestPlanBefore(uid, slot.localDate)) || DEFAULT_DAILY_PLAN;
+        if (cancelled) return;
+        const candidate = existing || buildFuturePlans(source, goals, slot.localDate, 1)[0];
+        const saved = existing || await firestoreRepository.prepareDailyPlan(uid, candidate);
+        if (cancelled) return;
+        scheduleRepository.syncDayFromPlan(uid, saved, userProfile.timeZone);
+        setDailyPlan(saved);
+        storageService.saveDailyPlan(saved);
+        setPreparedDate(slot.localDate);
+      } catch {
+        // Retry on the next timer/foreground event; keep the visible plan intact.
+        console.warn('AIM morning preparation will retry.');
+      } finally { busy = false; }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), 60_000);
+    const resume = () => { if (!document.hidden) void tick(); };
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', resume); window.removeEventListener('focus', resume); };
+  }, [user?.uid, isReady, userProfile.onboardingCompleted, userProfile.timeZone, goals, preparedDate]);
 
   // Every section change starts at the top, including the first-run guide.
   useEffect(() => {

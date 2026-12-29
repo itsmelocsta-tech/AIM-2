@@ -1,0 +1,21 @@
+import { test, expect } from '@playwright/test';
+test('forecast uses real tasks and dates, responds to completion, and fits the viewport', async ({page},testInfo)=>{
+  await page.goto('/qa/plan-harness/?future=1');
+  const horizons=page.getByRole('navigation',{name:'Planning horizon'});
+  await horizons.getByRole('button',{name:'Tomorrow',exact:true}).click();
+  const future=page.getByRole('region',{name:'Future plan'});
+  await expect(future).toContainText('Scan the completed artwork');
+  await expect(future).toContainText('Wednesday');
+  await horizons.getByRole('button',{name:'Weekly',exact:true}).click();
+  await expect(future.locator('article')).toHaveCount(7);
+  await horizons.getByRole('button',{name:'Monthly',exact:true}).click();
+  await expect(future.locator('article')).toHaveCount(30);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await horizons.getByRole('button',{name:'Today',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Scan the completed artwork, not done'}).click();
+  await horizons.getByRole('button',{name:'Tomorrow',exact:true}).click();
+  await expect(future).not.toContainText('Scan the completed artwork');
+  await expect(future).toContainText('Print a sample book');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('future-plan.png'),fullPage:true});
+});

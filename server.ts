@@ -14,6 +14,7 @@ import { requireAuth } from './server/firebaseAdmin';
 import { readEntitlement, requirePremium } from './server/entitlementService';
 import { compareCrystalLayers } from './server/crystalOptics';
 import { generateWithFallback } from './server/generateWithFallback';
+import { prepareMorningPlans } from './server/morningPreparation';
 import { specialistInstruction } from './server/specialistRouter';
 import { deleteAccount } from './server/accountDeletion';
 import { reportAiContent } from './server/aiContentReports';
@@ -32,6 +33,7 @@ const PORT = 3000;
 
 app.use('/api/optics', express.json({ limit: '2kb' }));
 app.use(express.json({ limit: '10mb' }));
+app.get('/api/cron/prepare-plans', prepareMorningPlans);
 app.use('/api/aim', requireAuth);
 app.use('/api/aim', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.delete('/api/aim/account', deleteAccount);
