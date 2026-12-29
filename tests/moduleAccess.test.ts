@@ -33,6 +33,10 @@ describe('progressive Life OS module access', () => {
     expect(modules.has('wellness')).toBe(true);
   });
 
+  it('keeps legacy commute settings reachable when moved out of global Settings', () => {
+    const modules = getUnlockedModules({ ...baseInput, profile: { ...DEFAULT_PROFILE, onboardingCompleted:true }, context:{ ...DEFAULT_PERSONAL_CONTEXT, location:'Fictional city', searchRadiusMiles:35 } });
+    expect(modules.has('scanner')).toBe(true);
+  });
   it('keeps a saved personal opportunity target reachable without money-related profile wording', () => {
     const modules = getUnlockedModules({
       ...baseInput, profile: { ...DEFAULT_PROFILE, onboardingCompleted: true },

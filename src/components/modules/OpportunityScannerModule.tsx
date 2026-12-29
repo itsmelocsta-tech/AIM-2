@@ -37,6 +37,7 @@ import {
   JobSearchSuggestion,
 } from '../../types';
 import { jobScannerService, JobScannerConfig } from '../../services/jobScannerService';
+import { withoutRetiredOpportunitySettings } from '../../services/aimContextService';
 
 interface OpportunityScannerModuleProps {
   context: PersonalOperatingContext;
@@ -76,13 +77,19 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
   const [noHeavyLifting, setNoHeavyLifting] = useState(config?.filterNoHeavyLifting ?? true);
   const [directEmployerOnly, setDirectEmployerOnly] = useState(config?.filterDirectEmployerOnly ?? true);
   const [newSinceLastScan, setNewSinceLastScan] = useState(config?.filterNewSinceLastScan ?? false);
-  const [radiusMiles, setRadiusMiles] = useState(config?.radiusMiles ?? 35);
+  const [radiusMiles, setRadiusMiles] = useState(context.searchRadiusMiles ?? 25);
   const [expandedDetailsId, setExpandedDetailsId] = useState<string | null>(null);
   const [opportunityFocus, setOpportunityFocus] = useState<OpportunityFocus | null>(() => context.opportunityFocus || null);
   const [focusCategory, setFocusCategory] = useState<OpportunityFocus['category']>(() => context.opportunityFocus?.category || 'jobs');
   const [isSavingFocus, setIsSavingFocus] = useState(false);
   const [focusDescription, setFocusDescription] = useState('');
-  const [focusLocation, setFocusLocation] = useState('');
+  const [focusLocation, setFocusLocation] = useState(context.opportunityFocus?.location || context.location || '');
+  const [jobLocation, setJobLocation] = useState(context.opportunityFocus?.category === 'jobs' ? context.opportunityFocus.location || context.location || '' : context.location || '');
+  const [hasVehicle, setHasVehicle] = useState(context.hasPersonalVehicle ?? context.transportation?.hasPersonalVehicle ?? false);
+  const [isSavingPreferences, setIsSavingPreferences] = useState(false);
+  const [preferencesMessage, setPreferencesMessage] = useState('');
+  const savedLocation = opportunityFocus?.category === 'jobs' ? opportunityFocus.location || context.location || '' : '';
+  const savedRadius = context.searchRadiusMiles ?? 25;
 
   const saveOpportunityFocus = async () => {
     if (isSavingFocus) return;
@@ -98,7 +105,7 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
     };
     setIsSavingFocus(true);
     try {
-      await onSaveContext({ ...context, opportunityFocus: next });
+      await onSaveContext(next.category === 'jobs' ? { ...withoutRetiredOpportunitySettings(context), location: next.location, opportunityFocus: next } : { ...context, opportunityFocus: next });
     } catch {
       onToast('AIM could not save your opportunity focus. Your text is still here. Please try again.');
       return;
@@ -106,12 +113,39 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
       setIsSavingFocus(false);
     }
     setOpportunityFocus(next);
-    if (next.category === 'jobs' && next.location) {
-      const nextConfig = { ...config, location: next.location };
+    if (next.category === 'jobs') {
+      setJobLocation(next.location);
+      const nextConfig = { ...config, location: next.location, radiusMiles: savedRadius, weekdayScheduleEnabled: false };
       setConfig(nextConfig);
       jobScannerService.saveConfig(nextConfig);
     }
     onToast('Opportunity focus saved. AIM will use your priorities instead of assuming them.');
+  };
+
+  const saveJobPreferences = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isSavingPreferences || !opportunityFocus || opportunityFocus.category !== 'jobs') return;
+    const location = jobLocation.trim();
+    const nextFocus = { ...opportunityFocus, location };
+    const clean = withoutRetiredOpportunitySettings(context);
+    const updated = { ...clean, location, searchRadiusMiles: radiusMiles, hasPersonalVehicle: hasVehicle,
+      transportation: { ...clean.transportation, hasPersonalVehicle: hasVehicle, needsEmployerVehicle: false },
+      opportunityFocus: nextFocus };
+    setIsSavingPreferences(true);
+    setPreferencesMessage('');
+    try {
+      await onSaveContext(updated);
+      setOpportunityFocus(nextFocus);
+      setJobLocation(location);
+      const nextConfig = { ...config, location, radiusMiles, weekdayScheduleEnabled: false };
+      setConfig(nextConfig);
+      jobScannerService.saveConfig(nextConfig);
+      setPreferencesMessage('Search preferences saved.');
+    } catch {
+      setPreferencesMessage('Could not save your preferences. Your edits are still here; try again.');
+    } finally {
+      setIsSavingPreferences(false);
+    }
   };
 
   const editOpportunityFocus = () => {
@@ -137,7 +171,8 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
 
   // Manual Scan Trigger
   const handleExecuteScan = async () => {
-    if (isScanning) return;
+    if (isScanning || isSavingPreferences) return;
+    if (!savedLocation.trim()) { setScanError('Choose and save a search location before scanning. You can use Remote for remote jobs.'); return; }
     setScanError(null);
     setIsScanning(true);
     try {
@@ -148,8 +183,8 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            location: config.location,
-            radiusMiles,
+            location: savedLocation,
+            radiusMiles: savedRadius,
             storedListings: listings,
             isWeekdayScheduled: false,
             userConstraints: context,
@@ -286,7 +321,7 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
               <label className="block text-xs font-bold uppercase tracking-wide text-slate-400 mb-2">What kind of opportunities?</label>
               <select
                 value={focusCategory}
-                onChange={(e) => setFocusCategory(e.target.value as OpportunityFocus['category'])}
+                onChange={(e) => { setFocusCategory(e.target.value as OpportunityFocus['category']); if (focusLocation === context.location && !context.opportunityFocus) setFocusLocation(''); }}
                 className="w-full rounded-xl bg-slate-950/80 border border-slate-700 px-3 py-3 text-sm text-white focus:outline-none focus:border-indigo-500"
               >
                 <option value="jobs">Jobs / Career</option>
@@ -382,7 +417,7 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-extrabold uppercase tracking-wide">
-                {isDemoAllowed ? 'DEMO DATA MODE (SIMULATED SAMPLE)' : 'LIVE MODE: ZERO FABRICATION ACTIVE'}
+                {isDemoAllowed ? 'Demo listings — simulated' : 'Verified listings only'}
               </span>
               <span
                 className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
@@ -391,7 +426,7 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
                     : 'bg-emerald-900/80 text-emerald-200 border border-emerald-700'
                 }`}
               >
-                {isDemoAllowed ? 'Simulated' : 'Strict Real-World Only'}
+                {isDemoAllowed ? 'Simulated' : 'Verified only'}
               </span>
             </div>
             <p className="text-[11px] text-slate-300 mt-0.5">
@@ -424,27 +459,20 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
           <div>
             <h1 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
               <Compass className="w-4 h-4 text-indigo-400" />
-              Career Opportunity Scanner
+              Your Opportunities
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              Looking for: {opportunityFocus.description}
+              {opportunityFocus.description}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            <span
-              className="text-[10px] px-2.5 py-1 rounded-xl bg-indigo-950 text-indigo-300 font-semibold border border-indigo-800/60 flex items-center gap-1.5"
-              title="Configured automatic schedule"
-            >
-              <Calendar className="w-3 h-3 text-indigo-400" />
-              Runs Mon-Fri @ 7:30 AM
-            </span>
-
+            <button type="button" onClick={editOpportunityFocus} className="min-h-11 px-3 rounded-xl border border-slate-700 text-sm font-semibold text-slate-200">Change Focus</button>
             <button
               id="scanner-manual-run-btn"
               onClick={handleExecuteScan}
-              disabled={isScanning}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/30 transition-all disabled:opacity-50"
+              disabled={isScanning || isSavingPreferences}
+              className="min-h-11 flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/30 transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin text-white' : ''}`} />
               <span>{isScanning ? 'Scanning...' : 'Scan Now'}</span>
@@ -452,35 +480,18 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
           </div>
         </div>
 
-        {/* Location & Radius bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-3">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs">
-            <MapPin className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            <span className="text-slate-400">Search Center:</span>
-            <span className="font-semibold text-white truncate">{config?.location || 'Fort Worth, Texas'}</span>
-          </div>
-
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs">
-            <Sliders className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="text-slate-400">Radius:</span>
-            <select
-              value={radiusMiles ?? 35}
-              onChange={(e) => setRadiusMiles(Number(e.target.value))}
-              className="bg-transparent font-semibold text-white focus:outline-none cursor-pointer"
-            >
-              <option value={15} className="bg-slate-900 text-white">15 Miles (Fort Worth core)</option>
-              <option value={25} className="bg-slate-900 text-white">25 Miles (FW + Arlington)</option>
-              <option value={35} className="bg-slate-900 text-white">35 Miles (FW + DFW Airport + Irving)</option>
-              <option value={50} className="bg-slate-900 text-white">50 Miles (Greater DFW Metro)</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs">
-            <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="text-slate-400">License Rule:</span>
-            <span className="font-semibold text-white">Texas Class C (Clean)</span>
-          </div>
-        </div>
+        <details className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 mb-3">
+          <summary className="cursor-pointer min-h-11 text-sm font-semibold text-white"><span>Search preferences</span><span className="block text-sm font-normal text-slate-300">{savedLocation || 'No search location set'} · {savedRadius} miles</span></summary>
+          <form onSubmit={saveJobPreferences} aria-label="Job search preferences" className="space-y-4 pt-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div><label htmlFor="job-search-location" className="block text-sm text-slate-300 mb-1">Search city or area</label><VoiceInput id="job-search-location" value={jobLocation} onChange={e => setJobLocation(e.target.value)} placeholder="City, region, or Remote" className="w-full min-h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm" /></div>
+              <div><label htmlFor="job-search-radius" className="block text-sm text-slate-300 mb-1">Search radius (miles)</label><select id="job-search-radius" value={radiusMiles} onChange={e => setRadiusMiles(Number(e.target.value))} className="w-full min-h-11 px-3 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm">{[15,25,35,50,...(![15,25,35,50].includes(radiusMiles) ? [radiusMiles] : [])].map(n => <option key={n} value={n}>{n} miles</option>)}</select></div>
+            </div>
+            <label className="flex items-start gap-3 p-3 rounded-xl border border-slate-700 text-sm text-slate-200 cursor-pointer min-h-11"><input type="checkbox" checked={!hasVehicle} onChange={e => setHasVehicle(!e.target.checked)} className="w-5 h-5 mt-0.5 accent-indigo-500" /><span><strong className="text-white">No personal vehicle available</strong><span className="block text-slate-300">For driving jobs, AIM uses this to consider work-provided vehicles.</span></span></label>
+            <button type="submit" disabled={isSavingPreferences} className="min-h-11 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white disabled:opacity-50">{isSavingPreferences ? 'Saving…' : 'Save search preferences'}</button>
+            {preferencesMessage && <p role="status" className="text-sm text-slate-200">{preferencesMessage}</p>}
+          </form>
+        </details>
 
         {/* Search & Filter bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -488,7 +499,7 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
             <VoiceInput
               type="text"
-              placeholder="Search by employer (The Parking Spot, Enterprise), role, or city..."
+              placeholder="Search by employer, role, or city…"
               value={searchQuery || ''}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
@@ -504,7 +515,7 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
-            <span>Strict Filters</span>
+            <span>Filters</span>
           </button>
         </div>
 
@@ -575,25 +586,25 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
           </div>
           <div>
             <h3 className="text-sm font-bold text-white">
-              No new qualifying company-vehicle driver listings found today.
+              No new matching listings were returned.
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              All active employers in Fort Worth and the DFW Airport corridor were checked. No new postings or material pay/requirement changes occurred since your last verified run.
+              AIM did not receive new verified results. Check the connected sources or try again later.
             </p>
           </div>
         </div>
       )}
 
-      {/* Vehicle Policy Distinction Callout (Strict Mandatory Constraint) */}
-      <div className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-800/60 text-xs text-amber-200/90 flex items-start gap-2.5">
+      {/* Vehicle information is relevant only when selected. */}
+      {(vehicleProvidedOnly || !context.hasPersonalVehicle) && <div className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-800/60 text-xs text-amber-200/90 flex items-start gap-2.5">
         <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
         <div>
           <strong className="text-white font-semibold">Important Vehicle Policy Distinction:</strong>
           <span className="ml-1">
-            "Employer-provided vehicle on-duty" means the employer supplies the van, bus, or sedan strictly during your working shift (picked up and parked at the depot). It is <strong>NOT</strong> available for personal commuting or errands. You must arrange transportation (TRE train, bus, or ride) to reach the dispatch base.
+            "Employer-provided vehicle on-duty" means the employer supplies the van, bus, or sedan strictly during your working shift (picked up and parked at the depot). It is <strong>NOT</strong> available for personal commuting or errands. Arrange your own transportation to the work location.
           </span>
         </div>
-      </div>
+      </div>}
 
       {/* Results Header Count */}
       <div className="flex items-center justify-between text-xs text-slate-400 px-1">
@@ -618,7 +629,7 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-bold text-white">
-                    Live Job Search API Not Connected
+                    No verified listings yet
                   </h2>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 font-bold border border-indigo-800">
                     Zero Fabrication Mandate
@@ -628,14 +639,14 @@ export const OpportunityScannerModule: React.FC<OpportunityScannerModuleProps> =
                   AIM only shows job details it can check. Without a live job source, we <strong>won’t make up</strong> jobs, pay, or contact details.
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  To find verified live openings that provide company vehicles without personal vehicle or CDL requirements, visit these official direct employer career portals or run pre-configured search queries:
+                  When relevant, use the official career portals below to check open roles directly.
                 </p>
               </div>
             </div>
 
             {/* Grid of Verified Suggestions */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-              {searchSuggestions.map((sug) => (
+              {searchSuggestions.filter(sug => { const place = savedLocation.toLowerCase(); return Boolean(place && (/fort worth|arlington|dallas|dfw|irving|grapevine|euless|haltom|north richland hills|grand prairie|bedford/.test(place) || sug.location?.toLowerCase().includes(place))); }).map((sug) => (
                 <div
                   key={sug.id}
                   className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-col justify-between hover:border-indigo-500/50 transition-colors"

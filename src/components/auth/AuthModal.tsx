@@ -1,7 +1,8 @@
 import { VoiceInput } from '../common/VoiceTextField';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Mail, Lock, LogIn, UserPlus, X, Sparkles, AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { requestPasswordReset } from '../../services/firebaseClient';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -12,19 +13,55 @@ interface AuthModalProps {
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthenticationRequired = false, onAuthenticated }) => {
   const { user, signInWithGoogle, signInWithEmail, signUpWithEmail, signInAsGuest, logOut } = useAuth();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) {
       setPassword('');
       setError(null);
+      setResetMessage('');
+      setMode('signin');
     }
     if (reauthenticationRequired) setMode('signin');
   }, [isOpen, reauthenticationRequired]);
+
+  // Modal focus stays inside during keyboard navigation; restore the invoking control on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    titleRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); return; }
+      if (event.key !== 'Tab') return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const controls = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]')).filter(node => node.getClientRects().length > 0);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (!first || !last) { event.preventDefault(); titleRef.current?.focus(); return; }
+      if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = oldOverflow;
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [isOpen]);
+
+  useEffect(() => { if (isOpen) titleRef.current?.focus(); }, [isOpen, mode]);
 
   if (!isOpen) return null;
 
@@ -44,6 +81,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === 'reset') {
+      if (!email.trim()) { setError('Enter the email you use for AIM.'); return; }
+      setError(null);
+      setResetMessage('');
+      setLoading(true);
+      const result = await requestPasswordReset(email);
+      setLoading(false);
+      if (result.error) setError(result.error);
+      else setResetMessage('If an AIM account exists for this email, check your inbox and spam folder for a password reset link.');
+      return;
+    }
     if (!email || !password) {
       setError('Please enter both email and password.');
       return;
@@ -89,11 +137,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
   };
 
   return (
-    <div className="aim-signin-overlay fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in">
-      <div className="aim-signin-sheet relative w-full max-w-md border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl">
+    <div className="aim-signin-overlay fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 animate-fade-in">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="aim-account-title" className="aim-signin-sheet relative w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain border border-slate-800 rounded-3xl p-5 md:p-8 shadow-2xl">
         <button
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+          className="absolute top-3 right-3 min-w-11 min-h-11 inline-flex items-center justify-center p-2 rounded-full hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
           aria-label="Close"
         >
           <X className="w-5 h-5" />
@@ -104,8 +152,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-white tracking-tight">AIM Account & Security</h2>
-            <p className="text-xs text-slate-400">Private, isolated Life Operating System workspace</p>
+            <h2 id="aim-account-title" ref={titleRef} tabIndex={-1} className="text-xl font-bold text-white tracking-tight pr-9">{mode === 'reset' ? 'Reset your password' : user && !reauthenticationRequired ? 'Your AIM account' : mode === 'signup' ? 'Create your AIM account' : 'Sign in to AIM'}</h2>
           </div>
         </div>
 
@@ -131,17 +178,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 truncate">{user.email || 'Anonymous session'}</p>
-                <p className="text-[10px] text-slate-500 mt-0.5">UID: {user.uid.substring(0, 12)}...</p>
+                
               </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80 text-xs text-slate-400 space-y-2">
               <div className="flex items-center space-x-2 text-slate-300 font-medium">
                 <CheckCircle className="w-4 h-4 text-emerald-400" />
-                <span>Isolated Cloud Storage Enabled</span>
+                <span>Your saved space</span>
               </div>
               <p>
-                Your goals, projects, schedule, reflections, and operating context are securely stored under your isolated Firebase UID.
+                Your goals, plans and reflections belong to this account. Sign in again to get back to them.
               </p>
             </div>
 
@@ -155,14 +202,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
           </div>
         ) : (
           <div className="space-y-6">
+            {mode !== 'reset' && <>
             <div className="flex rounded-2xl bg-slate-950 p-1 border border-slate-800">
               <button
                 type="button"
                 onClick={() => {
                   setMode('signin');
-                  setError(null);
+                  setError(null); setResetMessage('');
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-all ${
+                className={`flex-1 min-h-11 py-2 text-sm font-semibold rounded-xl transition-all ${
                   mode === 'signin' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -172,9 +220,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
                 type="button"
                 onClick={() => {
                   setMode('signup');
-                  setError(null);
+                  setError(null); setResetMessage('');
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-all ${
+                className={`flex-1 min-h-11 py-2 text-sm font-semibold rounded-xl transition-all ${
                   mode === 'signup' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -182,12 +230,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
               </button>
             </div>
 
-            {error && (
-              <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-start space-x-2.5 text-rose-400 text-xs animate-shake">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
 
             <button
               type="button"
@@ -221,13 +263,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
               <span className="absolute bg-slate-900 px-3 text-[11px] text-slate-500 font-medium">OR USE EMAIL</span>
             </div>
 
+            </>}
+            {mode === "reset" && <p className="text-sm text-slate-300">Enter the email you use to sign in. AIM will request a password reset link.</p>}
+            {error && <p role="alert" className="p-3 rounded-xl border border-rose-500/30 text-rose-300 text-sm">{error}</p>}
+            {resetMessage && <p role="status" className="p-3 rounded-xl border border-emerald-500/30 text-emerald-300 text-sm">{resetMessage}</p>}
             <form onSubmit={handleEmailAuth} className="space-y-3.5">
               <div>
-                <label className="block text-xs text-slate-400 font-medium mb-1">Email Address</label>
+                <label htmlFor="aim-auth-email" className="block text-sm text-slate-300 font-medium mb-1">Email address</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-500" />
                   <VoiceInput
+                    id="aim-auth-email"
                     type="email"
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@domain.com"
@@ -237,12 +285,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs text-slate-400 font-medium mb-1">Password</label>
+              {mode !== 'reset' && <div>
+                <label htmlFor="aim-auth-password" className="block text-sm text-slate-300 font-medium mb-1">Password</label>
                 <div className="relative">
                   <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-500" />
                   <input
+                    id="aim-auth-password"
                     type="password"
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
@@ -251,19 +301,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500 placeholder-slate-600 transition-colors"
                   />
                 </div>
-              </div>
-
+              </div>}
+              {mode === 'signin' && <button type="button" disabled={loading} onClick={() => { setMode('reset'); setPassword(''); setError(null); setResetMessage(''); }} className="min-h-11 text-sm font-semibold text-indigo-200 underline underline-offset-4">Forgot password?</button>}
               <button
                 type="submit"
                 disabled={loading}
                 className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center space-x-2 transition-all shadow-lg shadow-indigo-600/20 disabled:opacity-50"
               >
-                {mode === 'signin' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-                <span>{loading ? 'Please wait...' : mode === 'signin' ? 'Sign In' : 'Create Isolated Account'}</span>
+                {mode === 'reset' ? <Mail className="w-4 h-4" /> : mode === 'signin' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+                <span>{loading ? 'Please wait...' : mode === 'reset' ? 'Send reset link' : mode === 'signin' ? 'Sign In' : 'Create account'}</span>
               </button>
             </form>
 
-            <div className="pt-2 border-t border-slate-800/80">
+            {mode === 'reset' ? <button type="button" onClick={() => { setMode('signin'); setResetMessage(''); setError(null); }} className="min-h-11 text-sm font-semibold text-indigo-200 underline underline-offset-4">Back to sign in</button> : <div className="pt-2 border-t border-slate-800/80">
               <button
                 type="button"
                 onClick={handleGuestSession}
@@ -271,9 +321,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, reauthent
                 className="w-full py-2.5 px-4 rounded-xl bg-slate-950 hover:bg-slate-800/50 text-slate-400 hover:text-slate-200 text-xs font-medium flex items-center justify-center space-x-2 transition-all"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Try as Private Guest Session</span>
+                <span>Continue as guest</span>
               </button>
-            </div>
+            </div>}
           </div>
         )}
       </div>

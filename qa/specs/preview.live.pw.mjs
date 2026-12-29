@@ -35,7 +35,7 @@ test('exact-head deployed AIM renders its public phone entry and account control
   await requireAim(page);
   await expect(page.getByRole('heading', { name: 'Good day. I’m AIM.' })).toBeVisible();
   await page.getByRole('button', { name: 'Get started', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'AIM Account & Security' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to AIM' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   // Only public UI: never capture a signed-in account, token, network trace, or storage state.
@@ -77,4 +77,34 @@ test('persistent artwork loads on entry and survives sign-in overlay and resume'
   await expect(page.locator('.aim-signin-sheet')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
   expect(await layer.evaluate(el => el.isConnected)).toBe(true);
+});
+
+test('account dialog has accessible labels, keyboard recovery and safe reset feedback (provider mocked)', async ({page}) => {
+  await requireAim(page);
+  const start=page.getByRole('button',{name:'Get started',exact:true});
+  await start.click();
+  const dialog=page.getByRole('dialog',{name:'Sign in to AIM'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Email address')).toBeVisible();
+  await expect(dialog.getByLabel('Password',{exact:true})).toHaveAttribute('autocomplete','current-password');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(start).toBeFocused();
+  await start.click();
+  await dialog.getByRole('button',{name:'Forgot password?'}).click();
+  const reset=page.getByRole('dialog',{name:'Reset your password'});
+  await expect(reset).toBeVisible();
+  await expect(reset.getByLabel('Password',{exact:true})).toHaveCount(0);
+  let requested=false;
+  await page.route('**/v1/accounts:sendOobCode?*', async route=>{
+    requested=true;
+    expect(route.request().postDataJSON()).toMatchObject({requestType:'PASSWORD_RESET',email:'fictional-reset@example.invalid'});
+    await route.fulfill({status:200,json:{email:'fictional-reset@example.invalid'},headers:{'access-control-allow-origin':'*'}});
+  });
+  await reset.getByLabel('Email address').fill('fictional-reset@example.invalid');
+  await reset.getByRole('button',{name:'Send reset link'}).click();
+  await expect(reset.getByRole('status')).toContainText('If an AIM account exists');
+  expect(requested).toBe(true);
+  await reset.getByRole('button',{name:'Back to sign in'}).click();
+  await expect(dialog.getByLabel('Password',{exact:true})).toBeVisible();
 });

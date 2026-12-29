@@ -731,7 +731,7 @@ export default function App() {
             showAtmosphere={navigation.spaces.includes('atmosphere')}
             context={aimContext}
             projects={aimProjects}
-            onUpdateContext={handleUpdateAimContext}
+            onOpenOpportunities={unlockedModules.has('scanner') ? () => setActiveTab('scanner') : undefined}
             onToast={showToast}
           />
         )}

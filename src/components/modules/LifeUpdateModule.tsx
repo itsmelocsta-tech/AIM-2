@@ -654,7 +654,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-slate-950 font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/30 transition-all flex items-center justify-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{isSavingReroute ? 'Saving your plan…' : 'That’s Right—Reroute'}</span>
+                  <span>{isSavingReroute ? 'Saving your plan…' : 'Confirm changes'}</span>
                 </button>}
               </div>
             </div>
@@ -766,7 +766,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
             <div className="bg-rose-950/40 border border-rose-800 rounded-2xl p-5 space-y-4 animate-fadeIn">
               <div className="flex items-center gap-2 text-rose-300 font-bold text-sm">
                 <AlertCircle className="w-5 h-5 text-rose-400" />
-                <span>Rerouting Encountered an Issue</span>
+                <span>Couldn’t finish your update</span>
               </div>
               <p className="text-xs text-rose-200">
                 {rerouteError || 'Your plan was not changed. Your update is still in the text box. Try again.'}
@@ -778,14 +778,14 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                   onClick={() => handleAnalyzeUpdate()}
                   className="px-4 py-2 bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold rounded-xl"
                 >
-                  Retry Reroute
+                  Try again
                 </button>
                 <button
                   type="button"
                   onClick={() => setFlowState('input')}
                   className="px-4 py-2 bg-slate-800 text-slate-300 text-xs font-semibold rounded-xl"
                 >
-                  Return to Input
+                  Edit my update
                 </button>
               </div>
             </div>

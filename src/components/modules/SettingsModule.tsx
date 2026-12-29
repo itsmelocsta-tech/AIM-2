@@ -1,4 +1,3 @@
-import { VoiceInput } from '../common/VoiceTextField';
 import React, { useState } from 'react';
 import { useOptionalAuth } from '../../context/AuthContext';
 import { AtmosphereCalibration } from './AtmosphereCalibration';
@@ -15,12 +14,12 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { PersonalOperatingContext, AIMProject } from '../../types';
-import { aimContextService, withoutRetiredOpportunitySettings } from '../../services/aimContextService';
 
 interface SettingsModuleProps {
   context: PersonalOperatingContext;
   projects: AIMProject[];
-  onUpdateContext: (updatedContext: PersonalOperatingContext) => void;
+  onUpdateContext?: (updatedContext: PersonalOperatingContext) => void;
+  onOpenOpportunities?: () => void;
   onToast: (msg: string) => void;
   showAtmosphere?: boolean;
 }
@@ -28,45 +27,16 @@ interface SettingsModuleProps {
 export const SettingsModule: React.FC<SettingsModuleProps> = ({
   context,
   projects,
-  onUpdateContext,
+  onOpenOpportunities,
   onToast,
   showAtmosphere = false,
 }) => {
-  const [formData, setFormData] = useState<PersonalOperatingContext>(() => ({
-    ...withoutRetiredOpportunitySettings(context),
-    location: context?.location || '',
-    searchRadiusMiles: context?.searchRadiusMiles || 25,
-    hasPersonalVehicle: context?.hasPersonalVehicle ?? context?.transportation?.hasPersonalVehicle ?? false,
-    needsEmployerVehicle: false,
-    driverLicenseType: context?.driverLicenseType || context?.transportation?.driverLicenseType || '',
-    cleanDrivingRecord: context?.cleanDrivingRecord ?? context?.transportation?.cleanDrivingRecord ?? true,
-    licenseReissueDateNote: context?.licenseReissueDateNote || context?.transportation?.licenseReissueDate || '',
-    historicalDrivingExperience: context?.historicalDrivingExperience || context?.transportation?.historicalDrivingExp || '',
-    autoScanWeekdays: false,
-  }));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const user = useOptionalAuth()?.user;
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    const updatedContext: PersonalOperatingContext = {
-      ...formData,
-      // Retired controls must not silently enable restrictions or scheduling.
-      needsEmployerVehicle: false,
-      autoScanWeekdays: false,
-      transportation: {
-        ...(formData.transportation || {}),
-        hasPersonalVehicle: Boolean(formData.hasPersonalVehicle),
-        needsEmployerVehicle: false,
-      } as PersonalOperatingContext['transportation'],
-    };
-    onUpdateContext(updatedContext);
-    onToast('Operating settings and constraints saved!');
-  };
-
   const handleExportData = () => {
     const data = {
-      context: formData,
+      context,
       projects,
       exportedAt: new Date().toISOString(),
     };
@@ -77,7 +47,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     a.download = `aim-life-os-data-${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    onToast('Exported complete operating data as JSON!');
+    onToast('Exported your context and projects.');
   };
 
   const handleResetData = () => {
@@ -85,7 +55,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     localStorage.removeItem('aim_projects_data');
     localStorage.removeItem('aim_job_listings');
     localStorage.removeItem('aim_job_scan_runs');
-    onToast('Reset all operating data. Reloading default baseline...');
+    onToast('Cleared legacy local caches. Reloading your saved account…');
     window.location.reload();
   };
 
@@ -95,80 +65,24 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
         <h1 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
           <Sliders className="w-4 h-4 text-indigo-400" />
-          Operating System Context & Constraints
+          Settings
         </h1>
         <p className="text-xs text-slate-400 mt-0.5">
-          Choose your location, commute range, and vehicle access.
+          Manage your account preferences and data.
         </p>
       </div>
 
       {showAtmosphere && user && <AtmosphereCalibration userId={user.uid} />}
       {showAtmosphere && <FractalSoundscapes />}
-      <form onSubmit={handleSave} className="space-y-5">
-        {/* Section 1: Location & Search Parameters */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center gap-2 text-white font-bold text-sm">
-            <MapPin className="w-4 h-4 text-indigo-400" />
-            <h2>Search Geography & Commute Range</h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div>
-              <label className="block text-slate-400 font-semibold mb-1">Search Center City / Area</label>
-              <VoiceInput
-                type="text"
-                value={formData.location || ''}
-                placeholder="e.g. Austin, TX or Chicago, IL"
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-400 font-semibold mb-1">Search Radius (Miles)</label>
-              <select
-                value={formData.searchRadiusMiles || 25}
-                onChange={(e) => setFormData({ ...formData, searchRadiusMiles: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
-              >
-                <option value={15}>15 Miles (Local core)</option>
-                <option value={25}>25 Miles (Standard commute)</option>
-                <option value={35}>35 Miles (Extended metro area)</option>
-                <option value={50}>50 Miles (Greater regional area)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Section 2: Transportation & Vehicle Rules */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
-          <div className="flex items-center gap-2 text-white font-bold text-sm">
-            <Car className="w-4 h-4 text-amber-400" />
-            <h2>Transportation & Vehicle Access Constraints</h2>
-          </div>
-
-          <div className="space-y-2.5 text-xs">
-            <label className="flex items-start gap-2 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={!Boolean(formData.hasPersonalVehicle)}
-                onChange={(e) => setFormData({ ...formData, hasPersonalVehicle: !e.target.checked })}
-                className="rounded border-slate-700 text-indigo-600 mt-0.5"
-              />
-              <div>
-                <span className="font-semibold text-white">No Personal Vehicle Available</span>
-                <p className="text-slate-400 text-[11px] mt-0.5">
-                  Mandates that all recommended driving jobs must strictly supply an employer-provided vehicle.
-                </p>
-              </div>
-            </label>
-
-          </div>
-        </div>
-
+      <div className="space-y-5">
+        {onOpenOpportunities && <section aria-label="Opportunity preferences" className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+          <h2 className="text-base font-semibold text-white">Opportunity preferences</h2>
+          <p className="text-sm text-slate-300">Your search location, commute range, and vehicle access now live in Your Opportunities.</p>
+          <button type="button" onClick={onOpenOpportunities} className="min-h-11 px-4 rounded-xl border border-slate-700 bg-slate-950 hover:bg-slate-800 text-sm font-semibold text-white">Open Your Opportunities</button>
+        </section>}
         {/* Section 5: Data Export & Reset */}
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
-          <h2 className="text-white font-bold text-sm">Operating Data Management</h2>
+          <h2 className="text-white font-bold text-sm">Your data</h2>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
@@ -176,7 +90,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export All AIM Data (JSON)</span>
+              <span>Export context and projects (JSON)</span>
             </button>
 
             <button
@@ -185,17 +99,17 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-800 transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Reset to Default Baseline</span>
+              <span>Clear legacy local cache</span>
             </button>
           </div>
 
           {showResetConfirm && (
             <div className="p-3.5 rounded-xl bg-red-950/40 border border-red-800/80 text-xs text-red-200 space-y-2">
               <div className="font-bold flex items-center gap-1.5 text-red-300">
-                <AlertTriangle className="w-4 h-4" /> Are you sure you want to reset all data?
+                <AlertTriangle className="w-4 h-4" /> Clear legacy local caches?
               </div>
               <p className="text-[11px] text-red-200">
-                This will clear edits and restore a clean operating baseline.
+                AIM will reload. Your saved cloud account is not deleted.
               </p>
               <div className="flex items-center gap-2 pt-1">
                 <button
@@ -203,7 +117,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                   onClick={handleResetData}
                   className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold text-xs"
                 >
-                  Yes, Reset Everything
+                  Clear local cache
                 </button>
                 <button
                   type="button"
@@ -217,17 +131,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           )}
         </div>
 
-        {/* Save Bar */}
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="submit"
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 transition-all"
-          >
-            <Save className="w-4 h-4" />
-            <span>Save All Operating Changes</span>
-          </button>
-        </div>
-      </form>
+      </div>
     </div>
   );
 };

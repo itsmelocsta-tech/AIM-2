@@ -58,7 +58,7 @@ test('the unfinished action appears first and reading task text does not mark it
   await page.getByRole('button',{name:'Make my daily plan',exact:true}).click();
   const section=page.getByRole('region',{name:'Here’s what we’re doing today'});
   const tasks=section.locator('article');
-  await expect(tasks.first()).toContainText('Start here — your next action.');
+  await expect(tasks.first()).toContainText('Your next move');
   await expect(tasks.first()).toContainText('Finish a sketch');
   await expect(tasks.last()).toContainText('Send the draft');
   const toggle=tasks.first().getByRole('checkbox');

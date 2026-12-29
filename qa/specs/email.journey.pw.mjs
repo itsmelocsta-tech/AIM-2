@@ -161,6 +161,18 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       const plans = await getDocs(collection(db, 'users', uid, 'daily_plans'));
       savedPlan = plans.docs[0]?.data();
       expect(savedPlan?.priorityTasks?.length).toBeGreaterThan(0);
+      const next = page.getByTestId('next-action-card');
+      await expect(next).toContainText('Your next move');
+      await next.getByRole('button',{name:'Start task'}).click();
+      await expect(next.getByRole('heading',{name:'How to get started'})).toBeFocused();
+      await expect(next.getByRole('checkbox')).toHaveAttribute('aria-checked','false');
+      for (const [name, width] of [['phone',390],['desktop',1280]]) {
+        await page.setViewportSize({width,height:844});
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+        await testInfo.attach('approved-plan-'+name,{body:await page.locator('#daily-planner-module').screenshot({style:'#aim-main-header, #aim-life-spaces-menu {visibility:hidden !important}'}),contentType:'image/png'});
+      }
+      await page.setViewportSize({width:390,height:844});
+      await next.getByRole('button',{name:'Hide steps'}).click();
       note('Firebase plan reload and first-run guide persistence');
     });
 
@@ -255,6 +267,34 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Illustration clients');
       await expect(page.locator('#opportunity-scanner-screen')).toContainText('Austin');
       await expect(page.locator('#opportunity-scanner-screen')).not.toContainText(/Fort Worth|DFW|driver jobs/i);
+      // Exercise moved preferences on the real staging account, then restore the creative focus.
+      await page.getByRole('button',{name:'Change Focus',exact:true}).click();
+      await setup.locator('select').selectOption('jobs');
+      await setup.locator('textarea').fill('Fictional part-time work');
+      await setup.locator('input').fill('Austin');
+      await setup.locator('#save-opportunity-focus-btn').click();
+      await page.getByText('Search preferences',{exact:true}).click();
+      const prefs=page.getByRole('form',{name:'Job search preferences'});
+      await prefs.getByLabel('Search radius (miles)').selectOption('35');
+      await prefs.getByRole('checkbox',{name:/No personal vehicle available/i}).uncheck();
+      await prefs.getByRole('button',{name:'Save search preferences'}).click();
+      await expect(prefs.getByRole('status')).toContainText('Search preferences saved');
+      await expect.poll(async()=>readDocument('settings/context')).toMatchObject({location:'Austin',searchRadiusMiles:35,hasPersonalVehicle:true,transportation:{hasPersonalVehicle:true},opportunityFocus:{category:'jobs',location:'Austin'}});
+      await page.evaluate(()=>localStorage.clear());
+      await page.reload();
+      await page.getByRole('button',{name:'Agree and continue',exact:true}).click();
+      await expect(page.locator('#explore-spaces-header-btn')).toBeVisible({timeout:45000});
+      await navigate('scanner');
+      await page.getByText('Search preferences',{exact:true}).click();
+      await expect(prefs.getByLabel('Search radius (miles)')).toHaveValue('35');
+      await expect(prefs.getByRole('checkbox',{name:/No personal vehicle available/i})).not.toBeChecked();
+      await page.getByRole('button',{name:'Change Focus',exact:true}).click();
+      await setup.locator('select').selectOption('creative');
+      await setup.locator('textarea').fill('Illustration clients');
+      await setup.locator('input').fill('Austin');
+      await setup.locator('#save-opportunity-focus-btn').click();
+      await expect(page.locator('#opportunity-scanner-screen')).toContainText('Illustration clients');
+      note('Job preference changes persist after a cache-free reload and stay out of global settings');
       note('User-defined opportunities persist in Firebase');
     });
 

@@ -51,3 +51,20 @@ test('evening reflection remains functional from Check-In and persists without r
   await page.getByText('Evening reflection',{exact:true}).click();
   await expect(page.getByLabel('Saved evening reflection')).toContainText('A genuine result');
 });
+
+test('locked next-action layout opens only the dedicated conversational check-in',async ({page},testInfo)=>{
+  await page.goto('/qa/plan-harness/?future=1');
+  const next=page.getByTestId('next-action-card');
+  const shortcut=page.getByTestId('planner-check-in-shortcut');
+  await expect(next).toContainText('Scan the completed artwork');
+  expect(await next.evaluate(el=>el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(await shortcut.evaluate(el=>el.getBoundingClientRect().top));
+  await expect(page.getByRole('textbox',{name:'Your check-in'})).toHaveCount(0);
+  await next.getByRole('button',{name:'Start task'}).click();
+  await expect(next.getByRole('heading',{name:'How to get started'})).toBeFocused();
+  await expect(next.getByRole('checkbox')).toHaveAttribute('aria-checked','false');
+  await testInfo.attach('approved-next-action',{body:await page.locator('#daily-planner-module').screenshot(),contentType:'image/png'});
+  await shortcut.click();
+  await expect(page.getByRole('heading',{name:"So what's up? Anything interesting today?"})).toBeVisible();
+  await expect(page.getByRole('textbox',{name:'Your check-in'})).toBeVisible();
+  await expect(page.getByTestId('next-action-card')).toHaveCount(0);
+});

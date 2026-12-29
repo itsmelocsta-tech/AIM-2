@@ -31,7 +31,7 @@ export function getUnlockedModules(input: ModuleAccessInput): Set<AimModuleId> {
     if (spaces.has(id)) modules.add(id);
   }
   // A user who already saved their own opportunity focus can still return to it.
-  if (input.context.opportunityFocus) modules.add('scanner');
+  if (input.context.opportunityFocus || input.context.location?.trim() || input.context.hasPersonalVehicle === true || input.context.transportation?.hasPersonalVehicle === true || (input.context.searchRadiusMiles && input.context.searchRadiusMiles !== 25)) modules.add('scanner');
   return modules;
 }
 

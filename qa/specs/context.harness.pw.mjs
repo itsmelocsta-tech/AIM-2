@@ -101,26 +101,34 @@ test('sections follow submitted topics, survive reload and stay separate across 
 });
 
 
-test('settings omit retired vehicle and scheduling controls and preserve current vehicle access', async ({page}, testInfo) => {
+test('settings move saved employment preferences to the opportunity context without bringing back retired controls', async ({page}, testInfo) => {
   await page.route('https://**/*', route => route.abort());
-  await page.goto('/qa/context-harness/');
+  await page.goto('/qa/context-harness/?preferences=1');
   await page.getByRole('button', {name:'Life Spaces', exact:true}).click();
   await page.locator('#nav-tab-settings').click();
   const settings = page.locator('#settings-screen');
-  await expect(settings).toBeVisible();
+  await expect(settings.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
+  await expect(settings.getByRole('checkbox')).toHaveCount(0);
   await expect(settings.getByText('Employer-Provided Vehicle Required on Duty', {exact:true})).toHaveCount(0);
   await expect(settings.getByText('Scheduled Opportunity Scanning', {exact:true})).toHaveCount(0);
-  await expect(settings.getByText('Scan Trigger Time', {exact:true})).toHaveCount(0);
-  const noVehicle = settings.getByRole('checkbox', {name:/No Personal Vehicle Available/});
+  await expect(settings.getByText('Your data',{exact:true})).toBeVisible();
+  await testInfo.attach('simplified-settings',{body:await settings.screenshot(),contentType:'image/png'});
+  await settings.getByRole('button',{name:'Open Your Opportunities'}).click();
+  const scanner=page.locator('#opportunity-scanner-screen');
+  await scanner.getByText('Search preferences',{exact:true}).click();
+  const prefs=scanner.getByRole('form',{name:'Job search preferences'});
+  await expect(prefs.getByLabel('Search city or area')).toHaveValue('Fictional city');
+  const noVehicle=prefs.getByRole('checkbox',{name:/No personal vehicle available/i});
   await expect(noVehicle).not.toBeChecked();
   await noVehicle.check();
-  await settings.getByRole('button', {name:'Save All Operating Changes'}).click();
-  const saved = JSON.parse(await page.getByLabel('Saved settings fixture').textContent());
-  expect(saved).toMatchObject({location:'Fictional city', hasPersonalVehicle:false, needsEmployerVehicle:false, autoScanWeekdays:false, transportation:{hasPersonalVehicle:false, needsEmployerVehicle:false}});
+  await prefs.getByLabel('Search radius (miles)').selectOption('35');
+  await prefs.getByRole('button',{name:'Save search preferences'}).click();
+  await expect(prefs.getByRole('status')).toContainText('Search preferences saved');
+  expect(JSON.parse(await page.getByLabel('Saved settings fixture').textContent())).toMatchObject({location:'Fictional city',searchRadiusMiles:35,hasPersonalVehicle:false,needsEmployerVehicle:false,autoScanWeekdays:false,transportation:{hasPersonalVehicle:false,needsEmployerVehicle:false},opportunityFocus:{location:'Fictional city'}});
   await noVehicle.uncheck();
-  await settings.getByRole('button', {name:'Save All Operating Changes'}).click();
-  expect(JSON.parse(await page.getByLabel('Saved settings fixture').textContent())).toMatchObject({hasPersonalVehicle:true, transportation:{hasPersonalVehicle:true}});
-  await expect(settings.getByText('Operating Data Management',{exact:true})).toBeVisible();
+  await prefs.getByRole('button',{name:'Save search preferences'}).click();
+  expect(JSON.parse(await page.getByLabel('Saved settings fixture').textContent())).toMatchObject({hasPersonalVehicle:true,transportation:{hasPersonalVehicle:true}});
+  await expect(scanner).not.toContainText('Runs Mon-Fri');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await testInfo.attach('simplified-settings', {body:await settings.screenshot(), contentType:'image/png'});
+  await testInfo.attach('contextual-preferences',{body:await prefs.screenshot(),contentType:'image/png'});
 });

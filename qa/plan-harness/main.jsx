@@ -67,7 +67,7 @@ function FinishHarness() {
   return <main className="min-h-screen bg-slate-950 text-white p-3">
     {screen === 'checkin' ? <LifeUpdateModule checkIn userProfile={morningProfile} dailyPlan={plan} goals={goals} wellnessLogs={[]} lifeUpdates={updates} onUpdateLifeUpdates={setUpdates}
       onCommitReroute={async data=>{setPlan(data.plan);setUpdates([data.update,...updates]);}} onCommitLifeNote={async update=>setUpdates([update,...updates])}
-      onNavigateToTab={setScreen} onToast={setToast}/> : <DailyPlannerModule dailyPlan={plan} userProfile={morningProfile} goals={goals} onUpdatePlan={setPlan} onUpdateProfile={()=>{}} onToast={setToast}/>}
+      onNavigateToTab={setScreen} onToast={setToast}/> : <DailyPlannerModule dailyPlan={plan} userProfile={morningProfile} goals={goals} onOpenCheckIn={()=>setScreen('checkin')} onUpdatePlan={setPlan} onUpdateProfile={()=>{}} onToast={setToast}/>}
     <output aria-label="Plan notification">{toast}</output>
   </main>;
 }
