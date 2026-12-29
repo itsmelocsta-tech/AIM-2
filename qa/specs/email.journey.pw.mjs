@@ -165,6 +165,26 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       note('Firebase plan reload and first-run guide persistence');
     });
 
+    await test.step('Conversational Check-In interprets a real goal-related update', async () => {
+      await navigate('check-in');
+      await expect(page.getByRole('heading', { name: "So what's up? Anything interesting today?" })).toBeVisible();
+      await page.getByRole('textbox', { name: 'Your check-in' }).fill('I have a specific new priority for my illustration business: spend 15 minutes today preparing one sample sketch for my portfolio. Please add this task.');
+      const interpreted = page.waitForResponse(r => r.url().endsWith('/api/aim/check-in-analyze'), { timeout: 120000 });
+      await page.getByRole('button', { name: 'Check in', exact: true }).click();
+      const response = await interpreted;
+      expect(response.status()).toBe(200);
+      await expect(page.locator('#aim-confirmation-card')).toBeVisible({ timeout: 30000 });
+      // Require a genuine proposed action, not merely an acknowledgment.
+      await expect(page.locator('#btn-confirm-reroute')).toBeVisible();
+      await page.locator('#btn-confirm-reroute').click();
+      await expect(page.locator('#aim-rerouted-success-card')).toBeVisible({ timeout: 45000 });
+      const updated = await readDocument('daily_plans/' + savedPlan.date);
+      expect(updated.priorityTasks.length).toBeGreaterThan(savedPlan.priorityTasks.length);
+      savedPlan = updated;
+      await page.locator('#btn-view-updated-plan').click();
+      note('Real Basic Check-In analysis and confirmed Firebase plan update');
+    });
+
     await test.step('Dictate and save Quick Capture on the deployed app', async () => {
       // A simulated recognizer verifies deployed UI/state integration only.
       // It does not establish physical audio capture or native permission UI.
