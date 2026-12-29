@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DailyPlannerModule } from '../../src/components/modules/DailyPlannerModule';
+import { LifeUpdateModule } from '../../src/components/modules/LifeUpdateModule';
 import { EveningReflectionPanel } from '../../src/components/modules/EveningReflectionPanel';
 import { ConversationalHomeModule } from '../../src/components/modules/ConversationalHomeModule';
 import { DEFAULT_PROFILE, DEFAULT_DAILY_PLAN, storageService } from '../../src/services/storage';
@@ -57,4 +58,18 @@ function MorningHarness() {
     <output aria-label="Saved plan state">{JSON.stringify(plan)}</output>
   </main>;
 }
-createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).has('morning') ? <MorningHarness/> : <Harness/>);
+function FinishHarness() {
+  const [plan,setPlan] = useState({...DEFAULT_DAILY_PLAN,date:'2026-12-29',availableHours:2,priorityTasks:[{id:'scan',task:'Scan the completed artwork',category:'Creative Projects',timeEstimate:'30m',impact:'High',completed:false}],timeBlocks:[]});
+  const [updates,setUpdates] = useState([]);
+  const [screen,setScreen] = useState(new URLSearchParams(location.search).has('checkin') ? 'checkin' : 'planner');
+  const goals = [{...morningGoal,milestones:[{id:'sample',title:'Print a sample book',completed:false}]}];
+  const [toast,setToast] = useState('');
+  return <main className="min-h-screen bg-slate-950 text-white p-3">
+    {screen === 'checkin' ? <LifeUpdateModule checkIn userProfile={morningProfile} dailyPlan={plan} goals={goals} wellnessLogs={[]} lifeUpdates={updates} onUpdateLifeUpdates={setUpdates}
+      onCommitReroute={async data=>{setPlan(data.plan);setUpdates([data.update,...updates]);}} onCommitLifeNote={async update=>setUpdates([update,...updates])}
+      onNavigateToTab={setScreen} onToast={setToast}/> : <DailyPlannerModule dailyPlan={plan} userProfile={morningProfile} goals={goals} onUpdatePlan={setPlan} onUpdateProfile={()=>{}} onToast={setToast}/>}
+    <output aria-label="Plan notification">{toast}</output>
+  </main>;
+}
+const params = new URLSearchParams(location.search);
+createRoot(document.getElementById('root')).render(params.has('future') || params.has('checkin') ? <FinishHarness/> : params.has('morning') ? <MorningHarness/> : <Harness/>);

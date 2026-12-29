@@ -11,6 +11,8 @@ import { AIMVoiceService } from './server/voice/AIMVoiceService';
 import { PLAIN_LANGUAGE_INSTRUCTION } from './server/plainLanguage';
 import { AIMOsService } from './server/aimOsService';
 import { requireAuth } from './server/firebaseAdmin';
+import { withVercelFirebaseIdentity } from './server/firebaseVercelCredential';
+import { getServerFirebaseTarget } from './server/firebaseTarget';
 import { readEntitlement, requirePremium } from './server/entitlementService';
 import { compareCrystalLayers } from './server/crystalOptics';
 import { generateWithFallback } from './server/generateWithFallback';
@@ -33,6 +35,7 @@ const PORT = 3000;
 
 app.use('/api/optics', express.json({ limit: '2kb' }));
 app.use(express.json({ limit: '10mb' }));
+app.use(withVercelFirebaseIdentity);
 app.use('/api/aim', requireAuth);
 app.use('/api/aim', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.delete('/api/aim/account', deleteAccount);
@@ -259,7 +262,7 @@ app.post('/api/billing/rtdn', async (req: Request, res: Response) => {
 });
 
 app.get('/api/health', (req: Request, res: Response) => {
-  res.json({ status: 'ok', time: new Date().toISOString(), hasApiKey: Boolean(process.env.GEMINI_API_KEY) });
+  res.json({ status: 'ok', time: new Date().toISOString(), hasApiKey: Boolean(process.env.GEMINI_API_KEY), firebaseProjectId: getServerFirebaseTarget().projectId });
 });
 
 // Chat & General Reasoning Endpoint
@@ -508,9 +511,10 @@ Return JSON with:
 });
 
 // Life Update & Adaptive Plan GPS Rerouting
-app.post('/api/aim/life-update-analyze', requirePremium, async (req: Request, res: Response) => {
+const analyzeLifeUpdate = async (req: Request, res: Response) => {
+  const checkIn = req.path.endsWith('/check-in-analyze');
   const { content, currentGoals, currentDailyPlan, userProfile } = req.body;
-  if (typeof content !== 'string' || !content.trim() || !currentDailyPlan) {
+  if (typeof content !== 'string' || !content.trim() || content.length > 6000 || !currentDailyPlan) {
     return res.status(400).json({ error: 'A life update and current plan are required.' });
   }
 
@@ -550,6 +554,7 @@ ${scheduleSummary}
 - Available Hours: ${currentDailyPlan?.availableHours || 8} hrs
 
 YOUR MISSION:
+${checkIn ? 'This is a conversational daily check-in, not a full life reroute. Suggest at most two relevant concrete new tasks within available time. If the person explicitly reports completing an existing task, include that task’s existing ID and completed=true. Do not propose time blocks, goal or profile edits, or delete tasks. Do not interpret comments as commitments without user review. If no actionable change, use planImpact=none. Keep your interpretation warm and concise.' : ''}
 1. Identify the core life change, facts, and emotional/logistical implications.
 2. Determine which specific goals, tasks, deadlines, assumptions, priorities, or schedules are affected.
 3. If an update conflicts with existing facts (e.g. earlier had interview pending vs now didn't get job), note it. If there's an ambiguity, formulate a short follow-up question.
@@ -644,12 +649,21 @@ Return strictly valid JSON matching this schema:
         parsed.proposedReroute.suggestedTimeBlocks.some((item: any) => !item?.id || !item?.title)) {
       throw new Error('Life update analysis was incomplete');
     }
+    if (checkIn) {
+      const p = parsed.proposedReroute;
+      p.suggestedTimeBlocks = []; p.removedTimeBlockIds = []; p.removedTaskIds = [];
+      p.updatedGoals = []; p.updatedProfileFields = {}; p.newTopPriority = '';
+      parsed.affectedGoalIds = []; parsed.affectedTimeBlockIds = [];
+      p.suggestedPriorityTasks = p.suggestedPriorityTasks.filter((t: any) => typeof t.task === 'string' && typeof t.id === 'string' && typeof t.timeEstimate === 'string' && ['High', 'Medium', 'Low'].includes(t.impact)).slice(0, 2);
+    }
     res.json(parsed);
   } catch (error: any) {
     console.warn('Life Update analysis unavailable:', error?.message);
     res.status(503).json({ error: 'AIM cannot analyze life updates right now. Your plan was not changed.' });
   }
-});
+};
+app.post('/api/aim/check-in-analyze', analyzeLifeUpdate);
+app.post('/api/aim/life-update-analyze', requirePremium, analyzeLifeUpdate);
 
 // Cross-Reference Pathway & Identity Alignment Generator
 app.post('/api/aim/cross-reference', async (req: Request, res: Response) => {

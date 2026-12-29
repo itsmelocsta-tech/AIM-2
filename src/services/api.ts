@@ -246,9 +246,10 @@ export const api = {
     userProfile?: import('../types').UserProfile;
     wellnessLogs?: import('../types').WellnessLog[];
     recentUpdates?: import('../types').LifeUpdate[];
+    checkIn?: boolean;
   }): Promise<import('../types').LifeUpdateAnalysisResult> {
     try {
-      const response = await authenticatedFetch('/api/aim/life-update-analyze', {
+      const response = await authenticatedFetch(params.checkIn ? '/api/aim/check-in-analyze' : '/api/aim/life-update-analyze', {
         method: 'POST',
         body: JSON.stringify(params),
       });

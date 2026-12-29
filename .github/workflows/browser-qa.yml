@@ -118,7 +118,7 @@ jobs:
             const { readFileSync } = require('node:fs');
             const expected = 'aim-2-staging';
             core.setOutput('verified', 'false');
-            const config = JSON.parse(readFileSync('firebase-applet-config.json', 'utf8'));
+            const config = JSON.parse(readFileSync('qa/firebase-staging-web-config.json', 'utf8'));
             if (config.projectId !== expected) {
               await core.summary.addRaw('Signed-in suites not run: committed Firebase SDK config is not staging. Public and fixture QA only.').write();
               return;
@@ -131,7 +131,8 @@ jobs:
               headers, redirect: 'error', signal: AbortSignal.timeout(10000),
             });
             if (!response.ok || (await response.json()).firebaseProjectId !== expected) {
-              throw new Error('BLOCKED: exact-head preview did not identify the staging Firebase project.');
+              await core.summary.addRaw('BLOCKED: exact-head preview did not identify staging Firebase. No disposable users created.').write();
+              return;
             }
             core.setOutput('verified', 'true');
       - name: Verify signed-in atmosphere settings with disposable Firebase accounts

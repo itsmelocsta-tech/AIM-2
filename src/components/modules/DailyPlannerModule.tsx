@@ -1,5 +1,6 @@
 import { VoiceTextarea, VoiceInput } from '../common/VoiceTextField';
 import { plainPlanLabel } from '../../utils/planLanguage';
+import { addCalendarDays, buildFuturePlans } from '../../services/futurePlanning';
 import { getDailyWisdom } from '../../services/dailyWisdom';
 import React, { useState } from 'react';
 import {
@@ -39,7 +40,7 @@ interface DailyPlannerProps {
   onToast: (msg: string) => void;
 }
 
-type PlannerHorizon = 'today' | 'weekly' | 'monthly' | 'timeline';
+type PlannerHorizon = 'today' | 'tomorrow' | 'weekly' | 'monthly' | 'timeline';
 
 export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   dailyPlan,
@@ -52,6 +53,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   onToast,
 }) => {
   const [plannerHorizon, setPlannerHorizon] = useState<PlannerHorizon>('today');
+  const forecast = React.useMemo(() => buildFuturePlans(dailyPlan, goals, addCalendarDays(dailyPlan.date, 1), 30, projects), [dailyPlan, goals, projects]);
   const [activeMode, setActiveMode] = useState<'plan' | 'morning_align'>('plan');
   const [energyLevel, setEnergyLevel] = useState(dailyPlan?.energyLevel ?? 8);
   const [availableHours, setAvailableHours] = useState(dailyPlan?.availableHours ?? 8);
@@ -364,58 +366,14 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
         </div>
       )}
 
-      {/* Sub-Header: Horizon Switcher */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
-        <div className="flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl">
-          <button
-            onClick={() => setPlannerHorizon('today')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'today'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Today
+      <nav aria-label="Plan horizon" className="grid grid-cols-3 sm:grid-cols-5 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl">
+        {(['today', 'tomorrow', 'weekly', 'monthly', 'timeline'] as const).map(horizon => (
+          <button key={horizon} type="button" aria-pressed={plannerHorizon === horizon} onClick={() => setPlannerHorizon(horizon)}
+            className={`min-w-0 px-2 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${plannerHorizon === horizon ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'}`}>
+            {horizon === 'today' ? 'Today' : horizon[0].toUpperCase() + horizon.slice(1)}
           </button>
-          <button
-            onClick={() => setPlannerHorizon('weekly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'weekly'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Weekly
-          </button>
-          <button
-            onClick={() => setPlannerHorizon('monthly')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'monthly'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Monthly
-          </button>
-          <button
-            onClick={() => setPlannerHorizon('timeline')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              plannerHorizon === 'timeline'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Timeline
-          </button>
-        </div>
-
-        <span className="text-xs text-slate-400 hidden sm:inline">
-          {plannerHorizon === 'today' && 'Your priorities for today'}
-          {plannerHorizon === 'weekly' && 'Your week ahead'}
-          {plannerHorizon === 'monthly' && 'Your goals for this month'}
-          {plannerHorizon === 'timeline' && 'How your plan has changed'}
-        </span>
-      </div>
+        ))}
+      </nav>
 
       {/* HORIZON VIEW: TODAY — priorities immediately after the horizon selector. */}
       {plannerHorizon === 'today' && (
@@ -528,91 +486,23 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
         </div>
       )}
 
-      {/* HORIZON VIEW: WEEKLY */}
-      {plannerHorizon === 'weekly' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-6 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-indigo-400" />
-              <span>Your plan for this week</span>
-            </h3>
-            <span className="text-xs text-indigo-300 font-mono">Week Active</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, idx) => {
-              const isToday = idx === 0;
-              return (
-                <div
-                  key={day}
-                  className={`p-4 rounded-xl border flex flex-col justify-between min-h-[140px] ${
-                    isToday
-                      ? 'bg-indigo-950/40 border-indigo-500/60 shadow-md'
-                      : 'bg-slate-950 border-slate-800/80'
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className={`text-xs font-bold ${isToday ? 'text-indigo-300' : 'text-slate-400'}`}>
-                        {day}
-                      </span>
-                      {isToday && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold">
-                          Today
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-300 font-medium">
-                      {isToday
-                        ? dailyPlan.priorityTasks[0]?.task || 'Core Priority Sprint'
-                        : `Part ${idx + 1}`}
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-900 flex items-center justify-between text-[10px] text-slate-500">
-                    <span>{isToday ? `${dailyPlan.availableHours}h focus` : '6-8h focus'}</span>
-                    <span className="text-emerald-400 font-semibold">{isToday ? 'Active' : 'Queued'}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* HORIZON VIEW: MONTHLY */}
-      {plannerHorizon === 'monthly' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-md space-y-6 animate-fadeIn">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Target className="w-4 h-4 text-emerald-400" />
-              <span>Your goals for this month</span>
-            </h3>
-            <span className="text-xs text-slate-400">{goals.length} Active Target Goals</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {goals.map((g, idx) => (
-              <div key={g.id || idx} className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white">{g.title}</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 text-indigo-300 border border-slate-800">
-                    {g.category}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 italic">"{g.why}"</p>
-                <div className="space-y-1.5 pt-2 border-t border-slate-900">
-                  {(Array.isArray(g.milestones) ? g.milestones : []).map((m, mIdx) => (
-                    <div key={mIdx} className="text-[11px] text-slate-300 flex items-center gap-2">
-                      <CheckSquare className="w-3.5 h-3.5 text-slate-600" />
-                      <span>{m}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+      {(plannerHorizon === 'tomorrow' || plannerHorizon === 'weekly' || plannerHorizon === 'monthly') && (
+        <section aria-label="Upcoming plan" className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4 animate-fadeIn">
+          <h3 className="text-base font-bold text-white">{plannerHorizon === 'tomorrow' ? "Tomorrow's plan" : plannerHorizon === 'weekly' ? 'Your next 7 days' : 'Your next 30 days'}</h3>
+          <p className="text-xs text-slate-400">Suggested from your saved goals and unfinished work. AIM adjusts this outlook as you make progress.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {forecast.slice(0, plannerHorizon === 'tomorrow' ? 1 : plannerHorizon === 'weekly' ? 7 : 30).map(day => (
+              <article key={day.date} data-testid="forecast-day" className="min-w-0 p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+                <h4 className="text-sm font-semibold text-white"><time dateTime={day.date}>{new Date(day.date + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</time></h4>
+                {day.priorityTasks.length ? <ul className="space-y-2">{day.priorityTasks.map(task => (
+                  <li key={task.id} className="break-words text-sm text-slate-200 border-t border-slate-800 pt-2">
+                    <div className="font-medium">{task.task}</div><span className="text-xs text-slate-400">{task.timeEstimate}</span>
+                    {task.description && <p className="text-xs text-slate-400 whitespace-pre-line mt-1">{task.description}</p>}
+                  </li>))}</ul> : <p className="text-xs text-slate-400">{day.availableHours === 0 ? 'No available focus time.' : 'No additional saved work is ready to plan for this date.'}</p>}
+              </article>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
       {/* HORIZON VIEW: TIMELINE */}

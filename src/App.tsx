@@ -32,12 +32,10 @@ import { CoachShell } from './components/coach/CoachShell';
 import { AimDashboardModule } from './components/modules/AimDashboardModule';
 import { OpportunityScannerModule } from './components/modules/OpportunityScannerModule';
 import { MyProjectsModule } from './components/modules/MyProjectsModule';
-import { CheckInModule } from './components/modules/CheckInModule';
 import { HistoryModule } from './components/modules/HistoryModule';
 import { SettingsModule } from './components/modules/SettingsModule';
 import { LifeUpdateModule } from './components/modules/LifeUpdateModule';
 import { DailyPlannerModule } from './components/modules/DailyPlannerModule';
-import { EveningReflectionPanel } from './components/modules/EveningReflectionPanel';
 import { GoalManifestationModule } from './components/modules/GoalManifestationModule';
 import { MemoryCategorizerModule } from './components/modules/MemoryCategorizerModule';
 import { WellnessEngineModule } from './components/modules/WellnessEngineModule';
@@ -58,6 +56,7 @@ import { scheduleRepository } from './services/repositories/scheduleRepository';
 import { AuthModal } from './components/auth/AuthModal';
 import { getTodayDateString } from './utils/dateTimeUtils';
 import { voiceEngine } from './services/voiceService';
+import { buildFuturePlans, localMorningSlot } from './services/futurePlanning';
 import { prepareTodayPlan } from './services/nextActionPlanner';
 import { ReportAiResponse } from './components/common/ReportAiResponse';
 
@@ -171,13 +170,25 @@ export default function App() {
         setWellnessLogs(remoteWellness || []);
         setLifeUpdates(remoteLifeUpdates || []);
         const cachedPlan = sameAccountCache ? storageService.getDailyPlan(today) : null;
-        const basePlan = remotePlan || cachedPlan || { ...DEFAULT_DAILY_PLAN, date: today };
-        const plan = remoteProfile ? prepareTodayPlan(basePlan, {
+        let basePlan = remotePlan || cachedPlan || { ...DEFAULT_DAILY_PLAN, date: today };
+        if (!remotePlan && remoteProfile?.onboardingCompleted && !basePlan.priorityTasks.length && !basePlan.timeBlocks.length) {
+          try {
+            const previous = await firestoreRepository.getLatestPlanBefore(user.uid, today);
+            if (previous) basePlan = { ...buildFuturePlans(previous, remoteGoals || [], today, 1, remoteProjects || [])[0], timeBlocks: [] };
+          } catch { /* A fresh local starter remains available if cloud history is unavailable. */ }
+        }
+        if (isCancelled) return;
+        let plan = remoteProfile ? prepareTodayPlan(basePlan, {
           profile: remoteProfile, goals: remoteGoals || [], projects: remoteProjects || [],
         }) : basePlan;
+        if (!remotePlan && remoteProfile?.onboardingCompleted) {
+          try { plan = await firestoreRepository.prepareDailyPlan(user.uid, plan); }
+          catch { if (!isCancelled) showToast('Today’s plan is on this device; cloud sync not confirmed.'); }
+        }
+        if (isCancelled) return;
         setDailyPlan(plan);
         storageService.saveDailyPlan(plan);
-        if (plan !== basePlan || (!remotePlan && plan.priorityTasks.length)) {
+        if (remotePlan && plan !== basePlan) {
           // Show the usable plan immediately; never block account loading on a cloud write.
           firestoreRepository.saveUserDailyPlan(user.uid, plan).catch(() => {
             if (!isCancelled) showToast('Today’s plan is on this device; cloud sync not confirmed.');
@@ -205,6 +216,37 @@ export default function App() {
       isCancelled = true;
     };
   }, [user]);
+
+  // Catch up at 5 AM local time when the browser is open or resumes.
+  useEffect(() => {
+    if (!user?.uid || loadedUserId !== user.uid || !userProfile.onboardingCompleted) return;
+    const uid = user.uid;
+    let cancelled = false, busy = false, lastAttempt = 0;
+    const tick = async () => {
+      const now = new Date();
+      let slot;
+      try { slot = localMorningSlot(now, userProfile.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone); }
+      catch { slot = localMorningSlot(now, Intl.DateTimeFormat().resolvedOptions().timeZone); }
+      if (!slot.due || slot.localDate === dailyPlan.date || busy || now.getTime() - lastAttempt < 60_000) return;
+      busy = true; lastAttempt = now.getTime();
+      try {
+        const existing = await firestoreRepository.getUserDailyPlan(uid, slot.localDate);
+        const previous = existing || await firestoreRepository.getLatestPlanBefore(uid, slot.localDate) || dailyPlan;
+        if (cancelled) return;
+        const candidate = prepareTodayPlan({ ...buildFuturePlans(previous, goals, slot.localDate, 1, aimProjects)[0], timeBlocks: [] }, { profile: userProfile, goals, projects: aimProjects });
+        const saved = existing || await firestoreRepository.prepareDailyPlan(uid, candidate);
+        if (cancelled) return;
+        setDailyPlan(saved); storageService.saveDailyPlan(saved);
+        try { scheduleRepository.syncDayFromPlan(uid, saved, userProfile.timeZone); } catch { /* Daily priorities remain usable. */ }
+      } catch { console.warn('Morning preparation will retry on foreground or next minute.'); }
+      finally { busy = false; }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), 60_000);
+    const resume = () => { if (!document.hidden) void tick(); };
+    document.addEventListener('visibilitychange', resume); window.addEventListener('focus', resume);
+    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', resume); window.removeEventListener('focus', resume); };
+  }, [user?.uid, loadedUserId, userProfile, dailyPlan, goals, aimProjects]);
 
   const topJobMatch = jobScannerService.getListings().find((j) => j.fitRating === 'strong_fit' && j.status === 'active' && j.provenance === 'verified' && !j.isMock && !j.is_mock) || null;
   const [dailyRecommendation, setDailyRecommendation] = useState<DailyActionRecommendation | null>(null);
@@ -675,17 +717,12 @@ export default function App() {
 
         {isReady && currentTab === 'check-in' && (
           <div className="space-y-4">
-          <CheckInModule
-            context={aimContext}
-            projects={aimProjects}
-            onApplyContextUpdate={handleUpdateAimContext}
-            onUserMention={navigation.mention}
-            onApplyProjectUpdate={handleUpdateAimProjects}
-            onToast={showToast}
-            onNavigateToHome={() => setActiveTab('home')}
+          <LifeUpdateModule checkIn
+            userProfile={userProfile} dailyPlan={dailyPlan} goals={goals} wellnessLogs={wellnessLogs}
+            lifeUpdates={lifeUpdates} onUpdateLifeUpdates={handleUpdateLifeUpdates}
+            onCommitReroute={handleCommitReroute} onCommitLifeNote={handleCommitLifeNote}
+            onNavigateToTab={setActiveTab} onToast={showToast} onUserMention={navigation.mention}
           />
-          {!guideStep && <EveningReflectionPanel dailyPlan={dailyPlan} userProfile={userProfile} goals={goals}
-            onSavePlan={handleSaveGeneratedPlan} onUpdateProfile={handleUpdateProfile} onToast={showToast} />}
           </div>
         )}
 

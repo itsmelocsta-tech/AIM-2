@@ -1,7 +1,7 @@
 import { DailyPlan, LifeUpdateAnalysisResult, PriorityTask, TimeBlock } from '../types';
 
 /** Apply only explicitly affected changes while protecting completed and unrelated work. */
-export function buildReroutedDailyPlan(plan: DailyPlan, analysis: LifeUpdateAnalysisResult): DailyPlan {
+export function buildReroutedDailyPlan(plan: DailyPlan, analysis: LifeUpdateAnalysisResult, allowExplicitCompletion = false): DailyPlan {
   const proposal = analysis.proposedReroute;
   if (!proposal || !Array.isArray(proposal.suggestedPriorityTasks) ||
       !Array.isArray(proposal.suggestedTimeBlocks)) {
@@ -21,7 +21,7 @@ export function buildReroutedDailyPlan(plan: DailyPlan, analysis: LifeUpdateAnal
     if (!affectedTasks.has(item.id)) return [item];
     if (removedTasks.has(item.id)) return [];
     const replacement = changedTasks.get(item.id);
-    return replacement?.task?.trim() ? [{ ...item, ...replacement, completed: false }] : [item];
+    return replacement?.task?.trim() ? [{ ...item, ...replacement, completed: allowExplicitCompletion && replacement.completed === true }] : [item];
   });
   for (const item of proposal.suggestedPriorityTasks) {
     if (!item?.id || !item.task?.trim() || currentTaskIds.has(item.id) ||
@@ -67,7 +67,7 @@ export function describeReroute(before: DailyPlan, after: DailyPlan): { changed:
     if (!prior) changed.push(`Added task: ${task.task}`);
     else if (prior.task !== task.task || prior.category !== task.category ||
              prior.timeEstimate !== task.timeEstimate || prior.impact !== task.impact ||
-             prior.description !== task.description) changed.push(`Updated task: ${task.task}`);
+             prior.description !== task.description || prior.completed !== task.completed) changed.push(task.completed && !prior.completed ? `Completed task: ${task.task}` : `Updated task: ${task.task}`);
   }
   for (const task of before.priorityTasks) {
     if (!nextTaskIds.has(task.id)) removed.push(`Removed task: ${task.task}`);

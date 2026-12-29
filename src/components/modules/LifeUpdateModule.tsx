@@ -38,6 +38,8 @@ import { buildReroutedDailyPlan, describeReroute } from '../../services/lifeUpda
 import { storageService } from '../../services/storage';
 
 interface LifeUpdateModuleProps {
+  checkIn?: boolean;
+  onUserMention?: (text: string) => void;
   userProfile: UserProfile;
   dailyPlan: DailyPlan;
   goals: Goal[];
@@ -57,6 +59,8 @@ interface LifeUpdateModuleProps {
 }
 
 export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
+  checkIn = false,
+  onUserMention,
   userProfile,
   dailyPlan,
   goals,
@@ -154,12 +158,14 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
       setIsVoiceListening(false);
     }
 
+    onUserMention?.(content);
     setFlowState('analyzing');
     setRerouteError(null);
 
     try {
       const result = await api.analyzeLifeUpdate({
         content,
+        checkIn,
         currentGoals: goals,
         currentDailyPlan: dailyPlan,
         userProfile,
@@ -214,6 +220,9 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
   // Save the complete confirmed change before telling the user it succeeded.
   const handleConfirmAndReroute = async () => {
     if (!currentAnalysis || !pendingUpdateRecord || isSavingReroute) return;
+    if (pendingUpdateRecord.previousPlanSnapshot && JSON.stringify(pendingUpdateRecord.previousPlanSnapshot) !== JSON.stringify({ priorityTasks: dailyPlan.priorityTasks, timeBlocks: dailyPlan.timeBlocks })) {
+      setFlowState('failed'); setRerouteError('Your plan changed while AIM was analyzing. Retry to review the current plan.'); return;
+    }
     if (currentAnalysis.planImpact === 'none') {
       handleSaveWithoutRerouting();
       return;
@@ -221,7 +230,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
     setIsSavingReroute(true);
     setRerouteError(null);
     try {
-      const updatedPlan = buildReroutedDailyPlan(dailyPlan, currentAnalysis);
+      const updatedPlan = buildReroutedDailyPlan(dailyPlan, currentAnalysis, checkIn);
       const diff = describeReroute(dailyPlan, updatedPlan);
       const proposed = currentAnalysis.proposedReroute;
       const changedGoals = (Array.isArray(proposed.updatedGoals) ? proposed.updatedGoals : []).filter(goal =>
@@ -398,7 +407,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
   let previewRemoved: string[] = [];
   if (currentAnalysis && flowState === 'confirming' && currentAnalysis.planImpact !== 'none') {
     try {
-      const previewPlan = buildReroutedDailyPlan(dailyPlan, currentAnalysis);
+      const previewPlan = buildReroutedDailyPlan(dailyPlan, currentAnalysis, checkIn);
       const diff = describeReroute(dailyPlan, previewPlan);
       previewChanges = [...diff.changed];
       previewRemoved = diff.removed;
@@ -421,7 +430,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
   }
 
   return (
-    <div id="aim-life-update-module" className="space-y-8 animate-fadeIn max-w-4xl mx-auto pb-12">
+    <div id={checkIn ? "check-in-screen" : "aim-life-update-module"} className="space-y-8 animate-fadeIn max-w-4xl mx-auto pb-12">
       {/* Primary Input Card / Stage */}
       <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
         {/* Subtle decorative glow */}
@@ -430,16 +439,16 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
         <div className="relative z-10 space-y-6">
           {/* Header */}
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-800/60 text-indigo-300 text-xs font-semibold">
+            {!checkIn && <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-950/80 border border-indigo-800/60 text-indigo-300 text-xs font-semibold">
               <RefreshCw className="w-3.5 h-3.5 text-indigo-400" />
               <span>Adaptive Life GPS</span>
-            </div>
+            </div>}
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              What changed?
+              {checkIn ? "So what's up? Anything interesting today?" : 'What changed?'}
             </h1>
-            <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
+            {!checkIn && <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
               Tell AIM what happened, what changed, or what you learned. Your plan will adjust with you.
-            </p>
+            </p>}
           </div>
 
           {/* Error Banner if any */}
@@ -460,7 +469,8 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                   rows={4}
                   value={updateText || ''}
                   onChange={(e) => setUpdateText(e.target.value)}
-                  placeholder="Tell me what changed…"
+                  aria-label={checkIn ? "Your check-in" : "Your life update"}
+                  placeholder={checkIn ? "Talk to me or type anything…" : "Tell me what changed…"}
                   className="w-full bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 text-sm sm:text-base text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all resize-none shadow-inner"
                 />
 
@@ -516,7 +526,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
                   className="inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>Update My Plan</span>
+                  <span>{checkIn ? "Check in" : "Update My Plan"}</span>
                 </button>
               </div>
             </form>
@@ -769,7 +779,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
       </div>
 
       {/* Scrollable History Section: Your Updates */}
-      <div id="your-updates-history-section" className="space-y-4">
+      {!checkIn && <div id="your-updates-history-section" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-2">
           <div>
             <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
@@ -986,7 +996,7 @@ export const LifeUpdateModule: React.FC<LifeUpdateModuleProps> = ({
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Edit / Revision Modal */}
       {editingUpdate && (
