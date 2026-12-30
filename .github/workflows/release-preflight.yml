@@ -1,0 +1,32 @@
+name: Cross-platform release preflight
+on:
+  push:
+    branches: ['release/**']
+    paths:
+      - 'scripts/release-preflight.mjs'
+      - 'scripts/release-preflight.test.mjs'
+      - '.github/workflows/release-preflight.yml'
+      - 'docs/release-engineer.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-preflight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  inventory:
+    name: Static inventory (not release approval)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test preflight
+        run: node --test scripts/release-preflight.test.mjs
+      - name: Record non-secret inventory
+        run: |
+          node scripts/release-preflight.mjs > release-preflight.json
+          echo 'Static inventory only; HOLD until all applicable evidence gates pass.' >> "$GITHUB_STEP_SUMMARY"
+          cat release-preflight.json >> "$GITHUB_STEP_SUMMARY"
