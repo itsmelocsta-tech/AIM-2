@@ -16,7 +16,7 @@ import { getServerFirebaseTarget } from './server/firebaseTarget';
 import { readEntitlement, requirePremium } from './server/entitlementService';
 import { compareCrystalLayers } from './server/crystalOptics';
 import { generateWithFallback } from './server/generateWithFallback';
-import { parseDailyPlanResponse, parseStartingPlanResponse, acceptsPlanText } from './server/planResponse';
+import { parseDailyPlanResponse, parseStartingPlanResponse, acceptsPlanText, dailyPlanJsonSchema } from './server/planResponse';
 import { specialistInstruction } from './server/specialistRouter';
 import { deleteAccount } from './server/accountDeletion';
 import { reportAiContent } from './server/aiContentReports';
@@ -498,7 +498,8 @@ Return JSON with:
       contents: prompt,
       config: {
         systemInstruction: "You are AIM Life OS Planner. Provide structured, realistic, empowering planning. Output valid JSON.",
-        responseMimeType: "application/json"
+        responseMimeType: "application/json",
+        responseJsonSchema: dailyPlanJsonSchema(isMorning, requiresTask)
       },
       acceptsText: text => acceptsPlanText(text, value => parseDailyPlanResponse(value, isMorning, requiresTask)),
     });

@@ -41,6 +41,7 @@ it('passes the real capacity through and accepts validated morning output', asyn
   expect(await response.json()).toEqual(plan);
   const args = generation.run.mock.calls[0][1];
   expect(args.contents).toContain('Available productive hours: 0.25');
+  expect(args.config.responseJsonSchema.properties.topThreePriorityTasks).toMatchObject({minItems:1,maxItems:3,items:{required:['task','description','category','timeEstimate','impact']}});
   expect(args.acceptsText('{}')).toBe(false);
   expect(args.acceptsText(JSON.stringify(plan))).toBe(true);
 });
