@@ -62,3 +62,47 @@ export const groundedEveningReflection = (
     userNotes: notes.trim(),
   };
 };
+
+/** Keep completed work and the priorities the person explicitly chooses.
+ * Legacy or user-added tasks are selected by default; known generated suggestions can be replaced.
+ */
+export const defaultRetainedTaskIds = (tasks: PriorityTask[]) => tasks
+  .filter(task => !task.completed && !/^pt-\d+-\d+$|^aim-next-|^task-calibrated-/.test(task.id)).map(task => task.id);
+const taskKey = (value: string) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+export function regenerationContext(tasks: PriorityTask[], retainedIds: string[]) {
+  const chosen = new Set(retainedIds);
+  const done = tasks.filter(t => t.completed).map(t => t.task);
+  const keep = tasks.filter(t => !t.completed && chosen.has(t.id)).map(t => t.task);
+  const skip = tasks.filter(t => !t.completed && !chosen.has(t.id)).map(t => t.task);
+  return [
+    'Regenerate only the remainder of today. Respect the user’s current constraints.',
+    done.length && 'Already completed (do not repeat): ' + JSON.stringify(done),
+    keep.length && 'Already scheduled (do not duplicate): ' + JSON.stringify(keep),
+    skip.length && 'Leave these priorities out today, including renamed versions: ' + JSON.stringify(skip),
+  ].filter(Boolean).join('\n');
+}
+/** Parse conservative duration estimates; an unrecognized estimate must not silently consume zero time. */
+export function taskMinutes(estimate: string): number | null {
+  const text = estimate.trim().toLowerCase();
+  const simple = /^(\d+(?:\.\d+)?)\s*(m(?:in(?:ute)?s?)?|h(?:r|our)?s?)$/.exec(text);
+  if (!simple) return null;
+  const minutes = Math.ceil(Number(simple[1]) * (simple[2].startsWith('h') ? 60 : 1));
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : null;
+}
+export function regeneratePriorities(existing: PriorityTask[], generated: PriorityTask[], retainedIds: string[], availableHours = 24) {
+  const chosen = new Set(retainedIds);
+  const retained = existing.filter(t => t.completed || chosen.has(t.id));
+  // Even if the provider ignores the exclusion instructions, never restore an explicitly rejected title.
+  const seen = new Set(existing.map(t => taskKey(t.task)));
+  let remaining = Math.max(0, Math.floor(availableHours * 60));
+  for (const t of retained.filter(t => !t.completed)) remaining -= taskMinutes(t.timeEstimate) ?? remaining;
+  const fresh = generated.filter(t => {
+    const key = taskKey(t.task);
+    const minutes = taskMinutes(t.timeEstimate);
+    if (!key || seen.has(key) || minutes === null || minutes > remaining) return false;
+    remaining -= minutes;
+    seen.add(key);
+    return true;
+  });
+  return [...retained.filter(t => !t.completed), ...fresh, ...retained.filter(t => t.completed)];
+}

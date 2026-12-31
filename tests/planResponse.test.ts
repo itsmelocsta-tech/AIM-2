@@ -37,3 +37,10 @@ it('requires all three distinct choices and the fields consumed by onboarding an
   expect(acceptsPlanText(JSON.stringify({ ...plan, suggestedTodayTasks: [{ task: 'Write' }] }), parseStartingPlanResponse)).toBe(false);
   expect(acceptsPlanText(JSON.stringify({ ...plan, suggestedInitialGoals: [{ title:'Draft', milestones:[] }] }), parseStartingPlanResponse)).toBe(false);
 });
+
+it('requires specific numbered descriptions for newly generated starting tasks', () => {
+  const plan = starting();
+  expect(() => parseStartingPlanResponse(JSON.stringify(plan), true)).toThrow('AI_INVALID_PLAN_SCHEMA');
+  plan.suggestedTodayTasks = plan.suggestedTodayTasks.map(t => ({...t,description:'1. Open the existing draft.\n2. Write one paragraph.\n3. Save the paragraph, or draft it offline if the connection fails.'}));
+  expect(parseStartingPlanResponse(JSON.stringify(plan), true)).toEqual(plan);
+});

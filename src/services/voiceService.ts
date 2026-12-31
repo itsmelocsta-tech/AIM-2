@@ -171,6 +171,8 @@ export class VoiceEngine {
   private singlePhraseTried = false;
   private emptyEnds = 0;
   private receivedTranscript = false;
+  private finishingDictation = false;
+  private finishTimer: ReturnType<typeof setTimeout> | null = null;
 
   private clearRecognitionWatchdog() {
     if (this.recognitionWatchdog !== null) clearTimeout(this.recognitionWatchdog);
@@ -239,7 +241,7 @@ export class VoiceEngine {
     }
     const isCurrent = () => this.keepListening && microphoneOwner === this && this.recognition === recognition;
     recognition.onstart = () => {
-      if (!isCurrent() || this.recovering) return;
+      if (!isCurrent() || this.recovering || this.finishingDictation) return;
       this.setVoiceState('listening');
       if (!this.receivedTranscript) this.watchRecognition(firstTranscriptTimeout, () => this.recoverEmptyRecognition());
     };
@@ -258,10 +260,14 @@ export class VoiceEngine {
         this.clearRecognitionWatchdog();
       }
       if (transcript) this.onResultCallback?.(transcript);
-      this.setVoiceState('listening');
+      if (!this.finishingDictation) this.setVoiceState('listening');
     };
     recognition.onend = () => {
       if (!isCurrent() || this.recovering) return;
+      if (this.finishingDictation) {
+        if (!this.receivedTranscript) this.onRecognitionError?.(noTranscriptHelp());
+        this.stopListening(); return;
+      }
       this.clearRecognitionWatchdog();
       if (!this.receivedTranscript && ++this.emptyEnds >= 2) {
         this.recoverEmptyRecognition();
@@ -275,11 +281,16 @@ export class VoiceEngine {
       }, 250);
     };
     recognition.onnomatch = () => {
-      if (isCurrent() && !this.recovering && !this.receivedTranscript) this.recoverEmptyRecognition();
+      if (isCurrent() && !this.recovering && !this.finishingDictation && !this.receivedTranscript) this.recoverEmptyRecognition();
     };
     recognition.onerror = (event: { error: string }) => {
       if (!isCurrent() || this.recovering) return;
       const error = event.error;
+      if (this.finishingDictation) {
+        if (!this.receivedTranscript) this.finishRecognitionError(noTranscriptHelp());
+        else this.stopListening();
+        return;
+      }
       if (!local && recognitionServiceErrors.has(error)) {
         void this.tryLocalRecognition(false);
       } else if (error === 'not-allowed') {
@@ -1000,7 +1011,29 @@ export class VoiceEngine {
     }
   }
 
+  /** A user tapping Stop requests the final phrase. Unlike cancellation on navigation
+   * or typing, keep this recognizer's callbacks alive until end or a bounded timeout.
+   * Safari often sends its final transcript only after stop() is requested. */
+  public finishListening(): void {
+    if (!this.keepListening || microphoneOwner !== this || this.finishingDictation) return;
+    if (this.recovering || !this.recognition) { this.stopListening(); return; }
+    this.finishingDictation = true;
+    this.clearRecognitionWatchdog();
+    clearTimeout(this.recognitionRestartTimer ?? undefined);
+    this.recognitionRestartTimer = null;
+    this.finishTimer = setTimeout(() => {
+      if (!this.receivedTranscript) this.onRecognitionError?.(noTranscriptHelp());
+      this.stopListening();
+    }, 2500);
+    try { this.recognition.stop(); }
+    catch { this.stopListening(); }
+  }
+
   public stopListening(): void {
+    const wasFinishing = this.finishingDictation;
+    this.finishingDictation = false;
+    clearTimeout(this.finishTimer ?? undefined);
+    this.finishTimer = null;
     if (microphoneOwner === this) microphoneOwner = null;
     this.keepListening = false;
     this.attempt++;
@@ -1010,7 +1043,8 @@ export class VoiceEngine {
     this.clearRecognitionWatchdog();
     if (this.recognition) {
       try {
-        this.recognition.stop();
+        if (wasFinishing) this.recognition.abort?.();
+        else this.recognition.stop();
       } catch {
         // Ignore
       }

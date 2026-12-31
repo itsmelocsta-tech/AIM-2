@@ -314,3 +314,26 @@ it('reports quota accurately, replays cached natural audio, and honors Retry-Aft
     expect(deviceSpeak).not.toHaveBeenCalled();
   } finally { engine.stopSpeaking(); resetVoiceSession(); vi.useRealTimers(); }
 });
+
+it('explicit Stop accepts final browser speech, whereas cancellation still ignores it', () => {
+  const recognizers: any[] = [];
+  vi.useFakeTimers();
+  vi.stubGlobal('window', { SpeechRecognition: class {
+    onresult: any; onend: any; start = vi.fn(); stop = vi.fn(); abort = vi.fn();
+    constructor() { recognizers.push(this); }
+  } });
+  const engine = new VoiceEngine(), result = vi.fn(), state = vi.fn();
+  try {
+    engine.startListening(result, state);
+    engine.finishListening();
+    expect(recognizers[0].stop).toHaveBeenCalledOnce();
+    const segment: any = [{transcript:'final sentence'}]; segment.isFinal = true;
+    recognizers[0].onresult({results:[segment]});
+    expect(result).toHaveBeenLastCalledWith('final sentence');
+    recognizers[0].onend();
+    expect(state).toHaveBeenLastCalledWith(false);
+    recognizers[0].onresult({results:[[{transcript:'wrong field'}]]});
+    expect(result).toHaveBeenCalledTimes(1);
+    expect(engine.getIsListening()).toBe(false);
+  } finally { engine.stopListening(); vi.useRealTimers(); }
+});

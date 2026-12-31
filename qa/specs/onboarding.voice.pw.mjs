@@ -44,6 +44,7 @@ for (const final of [false, true]) {
     await page.evaluate(() => window.emitResultList([["I'm testing the mic to see if it repeats", true], ['without an echo', false]]));
     await expect(answer).toHaveValue("My situation: I'm testing the mic to see if it repeats without an echo");
     await page.getByRole('button', { name: 'Stop dictation', exact: true }).click();
+    await page.evaluate(() => [...window.recognizers].reverse().find(r => r.starts > 0).onend());
     await page.evaluate(() => window.emitResultList([['late duplicate', true]]));
     await expect(answer).toHaveValue("My situation: I'm testing the mic to see if it repeats without an echo");
     await answer.fill('My corrected answer, reviewed before continuing.');

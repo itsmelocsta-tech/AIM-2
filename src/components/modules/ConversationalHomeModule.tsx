@@ -38,6 +38,7 @@ import {
   CrossReferenceResult,
   PathwayOption,
 } from '../../types';
+import { ensureDetailedTaskGuidance } from '../../utils/taskGuidance';
 import { plainPlanOptions } from '../../utils/planLanguage';
 import { api } from '../../services/api';
 import { storageService } from '../../services/storage';
@@ -308,12 +309,9 @@ export const ConversationalHomeModule: React.FC<ConversationalHomeModuleProps> =
     setSpeakerStateStep3('ready');
 
     if (isListening) {
-      voiceEngine.stopListening();
-      setIsListening(false);
-      if (currentStep === 'active_os' && !voiceReplySubmittedRef.current && activeVoiceTranscriptRef.current.trim()) {
-        voiceReplySubmittedRef.current = true;
-        void handleProcessActiveOSInput(activeVoiceTranscriptRef.current.trim());
-      }
+      // Keep accepting the final phrase until recognition actually ends.
+      // The session's existing state callback handles the final draft.
+      voiceEngine.finishListening();
     } else {
       activeVoiceTranscriptRef.current = '';
       voiceReplySubmittedRef.current = false;
@@ -500,6 +498,7 @@ export const ConversationalHomeModule: React.FC<ConversationalHomeModuleProps> =
     const newPriorityTasks = (crossReferenceData.suggestedTodayTasks || []).map((t, idx) => ({
       id: 'task-calibrated-' + (idx + 1) + '-' + Date.now(),
       task: t.task,
+      description: ensureDetailedTaskGuidance(t.task, t.description),
       category: t.category,
       timeEstimate: t.timeEstimate,
       impact: t.impact,

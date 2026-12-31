@@ -27,7 +27,7 @@ import { AuthenticationError } from '../../services/authenticatedFetch';
 import { buildPlanningContext, ensureNextAction } from '../../services/nextActionPlanner';
 import { driveService } from '../../services/driveService';
 import { ensureDetailedTaskGuidance } from '../../utils/taskGuidance';
-import { morningPlanContext, nextFinisherTask, reconcilePriorityTasks, reconcileTimeBlocks } from '../../services/finishingWorkflow';
+import { morningPlanContext, nextFinisherTask, defaultRetainedTaskIds, regenerationContext, regeneratePriorities } from '../../services/finishingWorkflow';
 
 interface DailyPlannerProps {
   dailyPlan: DailyPlan;
@@ -60,6 +60,13 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
   const [energyLevel, setEnergyLevel] = useState(dailyPlan?.energyLevel ?? 8);
   const [availableHours, setAvailableHours] = useState(dailyPlan?.availableHours ?? 8);
   const [morningNotes, setMorningNotes] = useState('');
+  const [retainedIds, setRetainedIds] = useState<string[]>([]);
+  const openRegeneration = () => {
+    setEnergyLevel(dailyPlan.energyLevel);
+    setAvailableHours(dailyPlan.availableHours);
+    setRetainedIds(defaultRetainedTaskIds(dailyPlan.priorityTasks));
+    setActiveMode('morning_align');
+  };
   const [driftTrigger, setDriftTrigger] = useState(userProfile.finishingSystem?.driftTrigger || '');
   const protectiveRoutine = userProfile.finishingSystem?.protectiveRoutine || '';
   const [isGenerating, setIsGenerating] = useState(false);
@@ -149,6 +156,10 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
       }
     };
     const fallback = async () => {
+      if (morningNotes.trim() || dailyPlan.priorityTasks.some(t => !t.completed)) {
+        onToast('AIM could not regenerate your plan. Your existing plan is unchanged. Please try again.');
+        return;
+      }
       const next = ensureNextAction(basePlan, context);
       const hasAction = next.priorityTasks.some(t => !t.completed);
       await finish(next, hasAction
@@ -165,7 +176,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
         planData = await api.generateDailyPlan({
           type: 'morning', energyLevel, availableHours,
           goals: planning.goals,
-          dayNotes: [morningPlanContext(morningNotes, driftTrigger, protectiveRoutine), planning.notes].filter(Boolean).join('\n'),
+          dayNotes: [morningPlanContext(morningNotes, driftTrigger, protectiveRoutine), planning.notes, regenerationContext(dailyPlan.priorityTasks, retainedIds), 'Current local time: ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})].filter(Boolean).join('\n'),
         });
       } catch (error) {
         if (error instanceof AuthenticationError) {
@@ -199,13 +210,22 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           id: 'tb-' + idx + '-' + Date.now(), time: b.time || '', title: b.title.trim(),
           details: ensureDetailedTaskGuidance(b.title, b.details), completed: false,
         })) : [];
-      const newPlan = ensureNextAction({
+      const priorities = regeneratePriorities(dailyPlan.priorityTasks, generatedTasks, retainedIds, availableHours);
+      if (!priorities.some(t => !t.completed && generatedTasks.some(g => g.id === t.id))) {
+        onToast('AIM did not suggest a different feasible task. Your previous plan is unchanged. Try adding more detail about what you want to do.');
+        return;
+      }
+      const priorityTitles = new Set(priorities.filter(t => !t.completed).map(t => t.task.trim().toLowerCase()));
+      const keptBlocks = dailyPlan.timeBlocks.filter(b => b.completed || priorityTitles.has(b.title.trim().toLowerCase()));
+      const blockedTitles = new Set([...dailyPlan.priorityTasks, ...generatedTasks].filter(t => !priorityTitles.has(t.task.trim().toLowerCase())).map(t => t.task.trim().toLowerCase()));
+      const blockKeys = new Set(keptBlocks.map(b => b.time + '|' + b.title.trim().toLowerCase()));
+      const newPlan: DailyPlan = {
         ...basePlan,
         theme: planData.theme || dailyPlan.theme,
-        priorityTasks: reconcilePriorityTasks(dailyPlan.priorityTasks, generatedTasks),
-        timeBlocks: reconcileTimeBlocks(dailyPlan.timeBlocks, generatedBlocks),
+        priorityTasks: priorities,
+        timeBlocks: [...keptBlocks, ...generatedBlocks.filter(b => !blockedTitles.has(b.title.trim().toLowerCase()) && !blockKeys.has(b.time + '|' + b.title.trim().toLowerCase()))],
         mindsetReminder: planData.mindsetReminder || dailyPlan.mindsetReminder,
-      }, context);
+      };
       await finish(newPlan, newPlan.priorityTasks.some(t => !t.completed)
         ? 'Today’s plan is ready. Start with one task you can finish.'
         : 'Your completed work is preserved. No new unfinished task was generated.');
@@ -271,11 +291,12 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
-            onClick={() => setActiveMode('morning_align')}
+            onClick={openRegeneration}
+            disabled={isGenerating}
             className="flex-1 sm:flex-none min-h-11 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
           >
-            <Sun className="w-3.5 h-3.5 text-amber-400" />
-            <span>Adjust today’s plan</span>
+            <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
+            <span>Regenerate daily plan</span>
           </button>
 
           <button
@@ -296,9 +317,9 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <Sun className="w-5 h-5 text-amber-400" />
-              <h3 className="text-base font-bold text-white">Adjust today’s plan: "How do you want today to go?"</h3>
+              <h3 className="text-base font-bold text-white">Regenerate today’s plan</h3>
             </div>
-            <button onClick={() => setActiveMode('plan')} className="text-xs text-slate-400 hover:text-slate-200">
+            <button onClick={() => setActiveMode('plan')} disabled={isGenerating} className="text-xs text-slate-400 hover:text-slate-200">
               Close
             </button>
           </div>
@@ -312,6 +333,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                 type="range"
                 min="1"
                 max="10"
+                disabled={isGenerating}
                 value={energyLevel ?? 8}
                 onChange={(e) => setEnergyLevel(Number(e.target.value))}
                 className="w-full accent-amber-500"
@@ -319,7 +341,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                Available Productive Hours: <strong className="text-indigo-400">{availableHours} hrs</strong>
+                Hours you have left today: <strong className="text-indigo-400">{availableHours} hrs</strong>
               </label>
               <input
                 type="range"
@@ -327,6 +349,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                 max="14"
                 step="0.25"
                 aria-label="Available productive hours"
+                disabled={isGenerating}
                 value={availableHours ?? 8}
                 onChange={(e) => setAvailableHours(Number(e.target.value))}
                 className="w-full accent-indigo-500"
@@ -335,14 +358,16 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">
-              What is your primary intent, responsibilities, or known obstacles for today?
+            <label htmlFor="aim-regenerate-notes" className="block text-xs font-medium text-slate-300 mb-1">
+              What do you want to accomplish instead? What is not possible today?
             </label>
             <VoiceTextarea
+              id="aim-regenerate-notes"
               rows={3}
+              disabled={isGenerating}
               value={morningNotes || ''}
               onChange={(e) => setMorningNotes(e.target.value)}
-              placeholder="e.g. Focus on closing the $3,500 proposal with Alex, ship project deliverables, keep energy high, and hit the gym at 4:30pm."
+              placeholder="e.g. I have 30 minutes, can work from home, and want to finish my draft. No calls today."
               className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
             />
           </div>
@@ -354,6 +379,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
             <VoiceInput
               id="drift-trigger"
               type="text"
+              disabled={isGenerating}
               value={driftTrigger}
               onChange={(e) => setDriftTrigger(e.target.value)}
               placeholder="e.g. Checking messages before I finish the draft"
@@ -362,9 +388,18 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
             {protectiveRoutine && <p className="mt-2 text-xs text-amber-200 break-words">Your existing setup: {protectiveRoutine}</p>}
           </div>
 
+          {dailyPlan.priorityTasks.some(t => !t.completed) && <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-slate-200">Keep these tasks today</legend>
+            <p className="text-xs text-slate-300">Uncheck tasks that no longer fit. Completed work stays in your plan.</p>
+            {dailyPlan.priorityTasks.filter(t => !t.completed).map(t => <label key={t.id} className="flex items-center gap-3 min-h-11 text-sm text-slate-200 break-words">
+              <input type="checkbox" checked={retainedIds.includes(t.id)} disabled={isGenerating} onChange={e => setRetainedIds(ids => e.target.checked ? [...ids, t.id] : ids.filter(id => id !== t.id))} />
+              <span>{t.task}</span>
+            </label>)}
+          </fieldset>}
           <div className="flex justify-end gap-3">
             <button
               onClick={() => setActiveMode('plan')}
+              disabled={isGenerating}
               className="px-4 py-2 rounded-lg bg-slate-800 text-xs font-medium text-slate-300 hover:bg-slate-700"
             >
               Cancel
@@ -375,7 +410,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
               className="px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-md transition-all"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{isGenerating ? 'Making your plan...' : 'Make my daily plan'}</span>
+              <span>{isGenerating ? 'Regenerating…' : 'Regenerate my plan'}</span>
             </button>
           </div>
         </div>
@@ -414,11 +449,11 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                 </div>
                 <div id="aim-next-action-steps" hidden={!showNextSteps} className="rounded-xl bg-slate-900/80 border border-slate-700 p-4 space-y-2">
                   <h4 ref={nextStepsHeading} tabIndex={-1} className="text-sm font-semibold text-emerald-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300">How to get started</h4>
-                  <p className="text-sm text-slate-200 whitespace-pre-line break-words leading-relaxed">{finisherTask.description || ensureDetailedTaskGuidance(finisherTask.task)}</p>
+                  <p className="text-sm text-slate-200 whitespace-pre-line break-words leading-relaxed">{ensureDetailedTaskGuidance(finisherTask.task, finisherTask.description)}</p>
                 </div>
               </article> : <div className="rounded-2xl border border-slate-700 bg-slate-950/60 p-4 space-y-1">
                 <h3 className="text-base font-semibold text-white">{dailyPlan.priorityTasks.length ? 'You finished today’s priorities.' : 'Ready for your first step?'}</h3>
-                <p className="text-sm text-slate-300">{dailyPlan.priorityTasks.length ? 'Take the win. You can check in or add another task if you need to.' : 'Adjust today’s plan or add one meaningful task below.'}</p>
+                <p className="text-sm text-slate-300">{dailyPlan.priorityTasks.length ? 'Take the win. You can check in or add another task if you need to.' : 'Regenerate your daily plan or add one meaningful task below.'}</p>
               </div>}
               {/* A shortcut opens the dedicated conversational Check-In; no second form on this screen. */}
               {onOpenCheckIn && <button type="button" onClick={onOpenCheckIn} aria-label="Check-In" data-testid="planner-check-in-shortcut" className="w-full min-h-11 inline-flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-sm font-semibold text-slate-200 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300">
@@ -434,7 +469,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                     </div>
                     {completionControl(t)}
                   </div>
-                  {t.description && <details className="text-sm text-slate-200"><summary className="cursor-pointer min-h-11 flex items-center text-indigo-200 font-medium">Action steps</summary><p className="whitespace-pre-line break-words leading-relaxed pl-1 pb-2">{t.description}</p></details>}
+                  {!t.completed && <details className="text-sm text-slate-200"><summary className="cursor-pointer min-h-11 flex items-center text-indigo-200 font-medium">Action steps</summary><p className="whitespace-pre-line break-words leading-relaxed pl-1 pb-2">{ensureDetailedTaskGuidance(t.task, t.description)}</p></details>}
                 </article>)}
               </div>}
               {/* Quick Task Add */}
@@ -465,7 +500,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
               <h3 className="text-sm font-bold text-white">Notice, finish, make it easier</h3>
               <p className="text-xs text-slate-300 leading-relaxed break-words">
                 <strong className="text-amber-300">What pulls you away:</strong>{' '}
-                {userProfile.finishingSystem?.driftTrigger || 'Use Adjust today’s plan to name what pulls you away. You can always start again.'}
+                {userProfile.finishingSystem?.driftTrigger || 'Use Regenerate daily plan to name what pulls you away. You can always start again.'}
               </p>
               <p className="text-xs text-slate-300 leading-relaxed break-words">
                 <strong className="text-emerald-300">Finish one thing:</strong>{' '}

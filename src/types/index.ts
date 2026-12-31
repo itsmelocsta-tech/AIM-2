@@ -257,6 +257,7 @@ export interface CrossReferenceResult {
   }[];
   suggestedTodayTasks: {
     task: string;
+    description?: string;
     category: AIMCategory;
     timeEstimate: string;
     impact: 'High' | 'Medium' | 'Low';

@@ -15,6 +15,36 @@ function parse(value: string): Record<string, unknown> {
   return data;
 }
 
+/** Constrain the existing Gemini models at generation time, then independently
+ * validate the result before accepting or persisting it. No new model/provider. */
+const jsonString = { type: 'string' };
+const jsonObject = (properties: Record<string, unknown>) => ({
+  type: 'object', properties, required: Object.keys(properties),
+});
+const jsonArray = (items: unknown, minItems = 0, maxItems?: number) => ({
+  type: 'array', items, minItems, ...(maxItems === undefined ? {} : { maxItems }),
+});
+export function dailyPlanJsonSchema(morning: boolean, requiresTask = false) {
+  return morning ? jsonObject({
+    theme: jsonString,
+    topThreePriorityTasks: jsonArray(jsonObject({
+      task: jsonString,
+      description: {type:'string',description:'Numbered concrete actions, a relevant suggestion or alternative, and a finish condition.'},
+      category: jsonString,
+      timeEstimate: {type:'string',description:'Whole minutes like 15m'},
+      impact: {type:'string',enum:['High','Medium','Low']},
+    }), requiresTask ? 1 : 0, 3),
+    timeBlocks: jsonArray(jsonObject({
+      time: jsonString, title: jsonString, details: jsonString,
+    })),
+    mindsetReminder: jsonString,
+  }) : jsonObject({
+    summary: jsonString, winsAcknowledged: jsonArray(jsonString),
+    patternsIdentified: jsonArray(jsonString), adjustmentsForTomorrow: jsonArray(jsonString),
+    closingThought: jsonString,
+  });
+}
+
 export function parseDailyPlanResponse(value: string, morning: boolean, requiresTask = false) {
   const data = parse(value);
   if (morning) {
@@ -31,7 +61,10 @@ export function parseDailyPlanResponse(value: string, morning: boolean, requires
   return data;
 }
 
-export function parseStartingPlanResponse(value: string) {
+// Reject one-liners on new onboarding generations before persisting a vague task.
+const hasNumberedSteps = (value: unknown): boolean =>
+  text(value) && (value.match(/(?:^|\n)\s*\d+[.)]\s+\S/g)?.length ?? 0) >= 3;
+export function parseStartingPlanResponse(value: string, requireTaskSteps = false) {
   const data = parse(value);
   const { analysis, synthesizedProfile: profile, pathways, suggestedInitialGoals: goals, suggestedTodayTasks: tasks } = data;
   if (!fields(analysis, ['coreGapSummary', 'empoweringInsight']) ||
@@ -46,7 +79,7 @@ export function parseStartingPlanResponse(value: string) {
       new Set(pathways.map(path => path.id)).size !== 3 ||
       !pathways.some(path => path.id === data.recommendedOptionId) ||
       !itemArray(goals, goal => fields(goal, ['title', 'category', 'why']) && strings(goal.milestones)) ||
-      !itemArray(tasks, task => fields(task, ['task', 'category', 'timeEstimate', 'impact']))) return invalid();
+      !itemArray(tasks, task => fields(task, ['task', 'category', 'timeEstimate', 'impact']) && (!requireTaskSteps || hasNumberedSteps(task.description)))) return invalid();
   return data;
 }
 
