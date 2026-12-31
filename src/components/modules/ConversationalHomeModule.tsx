@@ -308,12 +308,9 @@ export const ConversationalHomeModule: React.FC<ConversationalHomeModuleProps> =
     setSpeakerStateStep3('ready');
 
     if (isListening) {
-      voiceEngine.stopListening();
-      setIsListening(false);
-      if (currentStep === 'active_os' && !voiceReplySubmittedRef.current && activeVoiceTranscriptRef.current.trim()) {
-        voiceReplySubmittedRef.current = true;
-        void handleProcessActiveOSInput(activeVoiceTranscriptRef.current.trim());
-      }
+      // Keep accepting the final phrase until recognition actually ends.
+      // The session's existing state callback handles the final draft.
+      voiceEngine.finishListening();
     } else {
       activeVoiceTranscriptRef.current = '';
       voiceReplySubmittedRef.current = false;

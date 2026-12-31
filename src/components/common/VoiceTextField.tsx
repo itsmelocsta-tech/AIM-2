@@ -33,7 +33,7 @@ function useFieldDictation(control: React.RefObject<TextControl | null>, unavail
   useEffect(() => { if (unavailable) stop(); }, [unavailable, stop]);
 
   const toggle = () => {
-    if (engine.current) { stop(); return; }
+    if (engine.current) { engine.current.finishListening(); return; }
     const field = control.current;
     if (!field || unavailable) return;
     setError('');

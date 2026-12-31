@@ -14,6 +14,7 @@ import {
 } from 'firebase/auth';
 import { initializeFirestore } from 'firebase/firestore';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { googleSignInError } from './googleSignInError';
 import { resolveFirebaseTarget } from '../../config/firebaseTarget';
 
 const firebaseConfig = resolveFirebaseTarget({
@@ -39,7 +40,7 @@ export async function signInWithGoogle() {
     const result = await signInWithPopup(auth, googleProvider);
     return { user: result.user, error: null };
   } catch (error: any) {
-    return { user: null, error: error.message || 'Failed to sign in with Google' };
+    return { user: null, error: googleSignInError(error) };
   }
 }
 

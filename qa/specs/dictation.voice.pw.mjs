@@ -254,3 +254,22 @@ test('an installed on-device recognizer supplies words after two silent online m
   expect(await page.evaluate(() => window.localMicInstalls)).toBe(0);
   await page.getByRole('button',{name:/Stop dictation for Capture/}).click();
 });
+
+test('Quick Capture accepts the final phrase delivered after tapping Stop, then rejects late speech', async ({page}) => {
+  await note(page).fill('My note:');
+  await mic(page).click();
+  await page.evaluate(() => {
+    const recognizer = window.recognizers.at(-1);
+    recognizer.stop = function() { this.stops++; }; // asynchronous Safari final result
+  });
+  await page.getByRole('button', {name:/Stop dictation for Capture/}).click();
+  await page.evaluate(() => {
+    window.emitSpeech('final words after stop', true);
+    window.recognizers.at(-1).onend();
+  });
+  await expect(note(page)).toHaveValue('My note: final words after stop');
+  await expect(mic(page)).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(() => window.emitSpeech('stale words', true));
+  await expect(note(page)).toHaveValue('My note: final words after stop');
+  await expect(page.getByLabel('Saved captures')).toHaveText('[]');
+});

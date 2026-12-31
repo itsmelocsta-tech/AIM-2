@@ -177,10 +177,10 @@ test('real Basic email account completes onboarding, persistence, opportunities 
     });
 
     await test.step('Generate and persist a daily plan from the actual planner', async () => {
-      await page.getByRole('button', { name: 'Adjust today’s plan', exact: true }).click();
-      await page.getByPlaceholder('e.g. Focus on closing the $3,500 proposal with Alex, ship project deliverables, keep energy high, and hit the gym at 4:30pm.').fill('Spend today identifying two potential illustration clients and drafting a simple outreach message.');
+      await page.getByRole('button', { name: 'Regenerate daily plan', exact: true }).click();
+      await page.getByPlaceholder('e.g. I have 30 minutes, can work from home, and want to finish my draft. No calls today.').fill('Spend today identifying two potential illustration clients and drafting a simple outreach message.');
       const generated = page.waitForResponse(r => r.url().endsWith('/api/aim/plan'), { timeout: 120000 });
-      await page.getByRole('button', { name: 'Make my daily plan', exact: true }).click();
+      await page.getByRole('button', { name: 'Regenerate my plan', exact: true }).click();
       const response = await generated;
       expect(response.status()).toBe(200);
       const result = await response.json();

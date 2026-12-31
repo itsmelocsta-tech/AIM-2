@@ -459,6 +459,7 @@ Energy level: ${energyLevel}/10
 Available productive hours: ${availableHours}
 Long-term Goals: ${JSON.stringify(goals || [])}
 Notes/intent for today: ${dayNotes || 'None provided.'}
+Treat current stated constraints as higher priority than older saved goals or previous plans. If this is a regeneration, propose genuinely different feasible actions; do not re-add excluded, completed or retained tasks. Respect the current local time, access to transport, budget, location, energy, preferences and actual available minutes. Do not schedule tasks in the past, assume money/tools/appointments, or suggest commitments the person has not approved. Budget the sum of the new task estimates within the remaining available time; use short tasks if time is limited.
 Build around the user's actual goals and notes. Do not invent clients, deadlines, projects, or completed work. If there is no usable goal or intent, return empty task and time-block arrays so the user can add a priority.
 
 CRITICAL REQUIREMENT - NEVER GIVE VAGUE GUIDANCE:
@@ -467,10 +468,12 @@ Every single task in "topThreePriorityTasks" MUST have both an action title ("ta
   1. What specific apps, tools, files, or environment to open.
   2. The concrete, physical chronological steps to execute.
   3. The clear definition of done so the user knows exactly when it is finished.
+  4. A specific, relevant suggestion or alternative the person can use if the preferred step is not possible (for example a search phrase, a short outreach template, a no-cost route, or a smaller home-based action). Explain briefly why it advances their stated goal. Do not fabricate links, results, names or research.
+Use the person's actual goal or project in the individual instructions. Do not give a generic timer routine in place of meaningful next actions.
 Every block in "timeBlocks" MUST have a detailed "details" field explaining the exact step-by-step actions (at least 2-3 numbered steps).
 
 Return strictly valid JSON with "theme" (short), "topThreePriorityTasks" (array), "timeBlocks" (array), and "mindsetReminder" (short).
-Each priority task needs a specific "task" title, numbered "description" with a verifiable finish line, "category", "timeEstimate", and "impact" (High, Medium, or Low).
+Each priority task needs a specific "task" title, numbered "description" with a verifiable finish line, "category", "timeEstimate" (whole minutes like "15m"), and "impact" (High, Medium, or Low).
 Each time block needs "time", "title", and numbered "details". Use the person's available hours and their own repeatable setup when provided. Return empty arrays if no real priority was supplied.`
       : `Analyze the user's Evening Day Review for AIM Life OS.
 Day notes / completed tasks: ${dayNotes || 'No tasks or reflection provided.'}
