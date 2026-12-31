@@ -39,6 +39,7 @@ export function isVagueGuidance(text?: string | null): boolean {
   if (trimmed.length < 50 && !trimmed.includes('1.')) return true;
 
   const lower = trimmed.toLowerCase();
+  if (lower.includes('get ready: put distractions aside') && lower.includes('work on one part of the task until the timer rings')) return true;
   for (const phrase of VAGUE_PHRASES) {
     if (lower.includes(phrase) && trimmed.length < 130) {
       return true;
@@ -59,6 +60,18 @@ export function ensureDetailedTaskGuidance(title: string, currentDesc?: string |
 
   const combined = (title + ' ' + (currentDesc || '')).toLowerCase();
 
+  // Search/listing tasks need concrete research actions rather than a timer.
+  if (/list|find|identify|look for|search for/i.test(title) && /places|share|portfolio|illustration|client|customer|opportunit|job|role/i.test(title)) {
+    const creative = /share|portfolio|illustration|artwork|design/i.test(title);
+    return creative
+      ? `1. Open your existing work samples. Choose one or two that represent what you want to share.
+2. Search for portfolio platforms, relevant local creative groups, or communities for your particular type of work. Check submission or posting rules and whether the option is free.
+3. Save the names and actual URLs of the places that fit in an AIM note. If you have limited time, record one good option now and continue later. Mark done only when you reach the number in your task.`
+      : `1. Write down the criteria that an option must meet, including any location, cost, or time limits.
+2. Search relevant employer or organization websites, a reputable directory, or your existing contacts. Read the actual requirements before saving a match.
+3. Record the name, source link and why each option fits. If no option fits, save a narrower search phrase or a different source to try next.`;
+  }
+
   // 1. Morning Routine / Grounding / Waking up
   if (/morning|alignment|grounding routine|wake up|start day|morning power/i.test(combined)) {
     return `1. Drink a glass of water after you wake up.
@@ -70,8 +83,8 @@ export function ensureDetailedTaskGuidance(title: string, currentDesc?: string |
   // 2. Deep Work / Core Deliverable / Coding / Writing / Building
   if (/deep work|deliverable|sprint|core project|strategic asset|code|coding|build|draft|writing|proposal/i.test(combined)) {
     return `1. Close your message apps and put your phone on silent.
-2. Open what you need for your main task. Set a timer for 90 minutes.
-3. Work on one thing, such as writing a page, making a design, or building part of your project.
+2. Open what you need for your main task. Set a timer for the time you have available.
+3. Work on the specific deliverable named in your task; choose one small section you can finish.
 4. When the timer ends, save your work and note what you finished in AIM. Take a five-minute break.`;
   }
 
@@ -109,16 +122,16 @@ export function ensureDetailedTaskGuidance(title: string, currentDesc?: string |
   // 7. Reading / Learning / Study / Research
   if (/read|study|learn|course|research|book/i.test(combined)) {
     return `1. Put your phone on silent. Open your book, lesson, or study notes.
-2. Read or study for 45 minutes. Write short notes about the main ideas.
+2. Read or study one section that fits your available time. Write short notes about the main ideas.
 3. Write down one way to use what you learned toward your goal.
 4. Save that idea in your AIM notes.`;
   }
 
   // 8. Default Actionable 3-Step Plan for Any Other Task
   const taskName = title.trim() || 'this task';
-  return `1. Get ready: Put distractions aside. Gather what you need for "${taskName}" and set a 45-minute timer.
-2. Get started: Work on one part of the task until the timer rings. Try to avoid switching between tasks.
-3. Finish up: Check your work, save or send it, and mark "${taskName}" done in AIM if you finished.`;
+  return `1. Get ready: Put distractions aside. Gather what you need for "${taskName}" and choose the smallest part you can actually finish in the allotted time.
+2. Get started: Carry out that part of the task; if something necessary is missing, record the specific missing item and choose a smaller feasible step. Try to avoid switching between tasks.
+3. Finish up: Check your work, save or send it, and mark "${taskName}" done in AIM only if you achieved the intended result.`;
 }
 
 /**

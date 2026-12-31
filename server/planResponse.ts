@@ -31,7 +31,10 @@ export function parseDailyPlanResponse(value: string, morning: boolean, requires
   return data;
 }
 
-export function parseStartingPlanResponse(value: string) {
+// Reject one-liners on new onboarding generations before persisting a vague task.
+const hasNumberedSteps = (value: unknown): boolean =>
+  text(value) && (value.match(/(?:^|\n)\s*\d+[.)]\s+\S/g)?.length ?? 0) >= 3;
+export function parseStartingPlanResponse(value: string, requireTaskSteps = false) {
   const data = parse(value);
   const { analysis, synthesizedProfile: profile, pathways, suggestedInitialGoals: goals, suggestedTodayTasks: tasks } = data;
   if (!fields(analysis, ['coreGapSummary', 'empoweringInsight']) ||
@@ -46,7 +49,7 @@ export function parseStartingPlanResponse(value: string) {
       new Set(pathways.map(path => path.id)).size !== 3 ||
       !pathways.some(path => path.id === data.recommendedOptionId) ||
       !itemArray(goals, goal => fields(goal, ['title', 'category', 'why']) && strings(goal.milestones)) ||
-      !itemArray(tasks, task => fields(task, ['task', 'category', 'timeEstimate', 'impact']))) return invalid();
+      !itemArray(tasks, task => fields(task, ['task', 'category', 'timeEstimate', 'impact']) && (!requireTaskSteps || hasNumberedSteps(task.description)))) return invalid();
   return data;
 }
 

@@ -165,6 +165,8 @@ test('real Basic email account completes onboarding, persistence, opportunities 
       await expect(next).toContainText('Your next move');
       await next.getByRole('button',{name:'Start task'}).click();
       await expect(next.getByRole('heading',{name:'How to get started'})).toBeFocused();
+      expect(savedPlan.priorityTasks.filter(task => !task.completed).every(task => typeof task.description === 'string' && /1\.\s/.test(task.description))).toBe(true);
+      await expect(next).not.toContainText('set a 45-minute timer');
       await expect(next.getByRole('checkbox')).toHaveAttribute('aria-checked','false');
       for (const [name, width] of [['phone',390],['desktop',1280]]) {
         await page.setViewportSize({width,height:844});

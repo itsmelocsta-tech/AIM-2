@@ -449,7 +449,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                 </div>
                 <div id="aim-next-action-steps" hidden={!showNextSteps} className="rounded-xl bg-slate-900/80 border border-slate-700 p-4 space-y-2">
                   <h4 ref={nextStepsHeading} tabIndex={-1} className="text-sm font-semibold text-emerald-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300">How to get started</h4>
-                  <p className="text-sm text-slate-200 whitespace-pre-line break-words leading-relaxed">{finisherTask.description || ensureDetailedTaskGuidance(finisherTask.task)}</p>
+                  <p className="text-sm text-slate-200 whitespace-pre-line break-words leading-relaxed">{ensureDetailedTaskGuidance(finisherTask.task, finisherTask.description)}</p>
                 </div>
               </article> : <div className="rounded-2xl border border-slate-700 bg-slate-950/60 p-4 space-y-1">
                 <h3 className="text-base font-semibold text-white">{dailyPlan.priorityTasks.length ? 'You finished today’s priorities.' : 'Ready for your first step?'}</h3>
@@ -469,7 +469,7 @@ export const DailyPlannerModule: React.FC<DailyPlannerProps> = ({
                     </div>
                     {completionControl(t)}
                   </div>
-                  {t.description && <details className="text-sm text-slate-200"><summary className="cursor-pointer min-h-11 flex items-center text-indigo-200 font-medium">Action steps</summary><p className="whitespace-pre-line break-words leading-relaxed pl-1 pb-2">{t.description}</p></details>}
+                  {!t.completed && <details className="text-sm text-slate-200"><summary className="cursor-pointer min-h-11 flex items-center text-indigo-200 font-medium">Action steps</summary><p className="whitespace-pre-line break-words leading-relaxed pl-1 pb-2">{ensureDetailedTaskGuidance(t.task, t.description)}</p></details>}
                 </article>)}
               </div>}
               {/* Quick Task Add */}

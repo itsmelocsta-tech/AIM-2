@@ -701,6 +701,7 @@ ${desiredState}
 TASK:
 Use all three answers: start from their present circumstances, prioritize the changes they explicitly asked for, and aim toward their eventual identity and goals (including any financial, relationship, health, or other goals they named).
 Identify what they need, what they can build on, and what might get in their way. Offer three realistic plans with different levels of effort. Use the exact simple titles below. Tailor all descriptions and steps to this person. Each step starts with a familiar action verb and names something they can actually do. Do not assume their goal is about money or business. A bigger change must still fit their time, responsibilities, and resources.
+Every suggestedTodayTasks item needs its own concrete numbered description with at least three actions. Name the specific tool or resource to open, what to create/search/write/do, the finish condition, and an alternative that does not assume unconfirmed access, money, clients, or results. Make the steps fit the estimated time; use whole-minute estimates such as "15m". Never return a generic timer routine. If the user wants to find opportunities, suggest relevant search terms and suitable source types (do not invent verified listings).
 
 Return strictly valid JSON matching this schema:
 {
@@ -793,12 +794,14 @@ Return strictly valid JSON matching this schema:
   "suggestedTodayTasks": [
     {
       "task": "One specific thing to do today",
+      "description": "1. Open the relevant tool or material.\\n2. Do a concrete action tied to the goal.\\n3. Save or record a specific finish result. If needed, use a feasible alternative.",
       "category": "Personal",
       "timeEstimate": "45m",
       "impact": "High"
     },
     {
       "task": "Another useful thing to do today",
+      "description": "1. Prepare what you already have.\\n2. Complete a specific step.\\n3. Record the observable result or use a smaller alternative.",
       "category": "Health",
       "timeEstimate": "30m",
       "impact": "Medium"
@@ -816,10 +819,10 @@ Return strictly valid JSON matching this schema:
         systemInstruction: "You are AIM. Build realistic plans from the three answers. Use short, everyday words. Output strictly valid JSON.",
         responseMimeType: "application/json"
       },
-      acceptsText: text => acceptsPlanText(text, parseStartingPlanResponse),
+      acceptsText: text => acceptsPlanText(text, value => parseStartingPlanResponse(value, true)),
     });
 
-    res.json(parseStartingPlanResponse(response.text));
+    res.json(parseStartingPlanResponse(response.text, true));
   } catch {
     console.warn('Cross-reference analysis unavailable or unusable.');
     res.status(503).json({ error: 'AIM cannot build a starting plan right now. Your answers were not changed.' });

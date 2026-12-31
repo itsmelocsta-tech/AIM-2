@@ -67,7 +67,7 @@ export const groundedEveningReflection = (
  * Legacy or user-added tasks are selected by default; known generated suggestions can be replaced.
  */
 export const defaultRetainedTaskIds = (tasks: PriorityTask[]) => tasks
-  .filter(task => !task.completed && !/^pt-\d+-\d+$|^aim-next-/.test(task.id)).map(task => task.id);
+  .filter(task => !task.completed && !/^pt-\d+-\d+$|^aim-next-|^task-calibrated-/.test(task.id)).map(task => task.id);
 const taskKey = (value: string) => value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 export function regenerationContext(tasks: PriorityTask[], retainedIds: string[]) {
   const chosen = new Set(retainedIds);
