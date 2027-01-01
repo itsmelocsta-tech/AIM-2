@@ -1,0 +1,102 @@
+[
+  {
+    "slot": 1,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 2,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 3,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 4,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 5,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 6,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 7,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 8,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 9,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 10,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 11,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 12,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 13,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 14,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 15,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 16,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 17,
+    "arm": "B",
+    "seconds": "pending"
+  },
+  {
+    "slot": 18,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 19,
+    "arm": "A",
+    "seconds": "pending"
+  },
+  {
+    "slot": 20,
+    "arm": "B",
+    "seconds": "pending"
+  }
+]
